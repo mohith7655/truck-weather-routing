@@ -1,7 +1,15 @@
 :root {
+  --ink: #12262b;
+  --ink-soft: #536a70;
+  --line: #d9e1e3;
+  --line-strong: #8fa1a6;
+  --surface: #ffffff;
+  --accent: #0b6478;
+  --accent-soft: #e2f0f3;
+
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
-  color: #12262b;
+  color: var(--ink);
   background: #f5f7f7;
 }
 
@@ -10,25 +18,28 @@ body {
 }
 
 .page {
-  max-width: 40rem;
+  max-width: 28rem;
   margin: 0 auto;
-  padding: 4rem 1.25rem;
+  padding: 3rem 1.25rem;
+  display: grid;
+  gap: 1.25rem;
 }
 
-.connection::before {
-  content: '';
-  display: inline-block;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-right: 0.5rem;
-  border-radius: 50%;
-  background: #8a999d;
+.page h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
 }
 
-.connection-connected::before {
-  background: #1d8a4e;
+.page p {
+  margin: 0;
 }
 
-.connection-failed::before {
-  background: #c62f2f;
+.page footer {
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+a {
+  color: var(--accent);
 }

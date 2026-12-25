@@ -1,30 +1,26 @@
-import { useEffect, useState } from 'react'
-import { getHealth } from './api/client'
-
-type Connection = 'checking' | 'connected' | 'failed'
-
-const MESSAGES: Record<Connection, string> = {
-  checking: 'Checking the connection to Django…',
-  connected: 'Connected to Django.',
-  failed: 'Could not reach Django. Is it running?',
-}
+import { useState } from 'react'
+import type { Place } from './api/client'
+import { PlaceInput } from './components/PlaceInput'
 
 export default function App() {
-  const [connection, setConnection] = useState<Connection>('checking')
-
-  // The empty list at the end means: run this once, when the page opens.
-  useEffect(() => {
-    getHealth()
-      .then((health) => setConnection(health.status === 'ok' ? 'connected' : 'failed'))
-      .catch(() => setConnection('failed'))
-  }, [])
+  const [origin, setOrigin] = useState<Place | null>(null)
+  const [destination, setDestination] = useState<Place | null>(null)
 
   return (
     <main className="page">
       <h1>Weather-Aware Truck Routing</h1>
-      <p className={`connection connection-${connection}`} role="status">
-        {MESSAGES[connection]}
-      </p>
+      <PlaceInput label="Origin" value={origin} onChange={setOrigin} />
+      <PlaceInput label="Destination" value={destination} onChange={setDestination} />
+      {origin && destination && (
+        <p>
+          From {origin.label} ({origin.lat}, {origin.lon}) to {destination.label} (
+          {destination.lat}, {destination.lon}).
+        </p>
+      )}
+      <footer>
+        Place search by <a href="https://photon.komoot.io">Photon</a>, using data ©{' '}
+        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.
+      </footer>
     </main>
   )
 }

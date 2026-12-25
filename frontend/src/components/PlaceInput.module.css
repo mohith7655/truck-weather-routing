@@ -1,0 +1,76 @@
+.field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input {
+  /* 16px or more stops phones from zooming in when the box is tapped */
+  font: inherit;
+  font-size: 1rem;
+  color: inherit;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.field input::placeholder {
+  color: var(--ink-soft);
+}
+
+.field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(4 63 76 / 16%);
+}
+
+.panel li {
+  /* the county sits on the right, or below the name when there is no room */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  padding: 0.625rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.panel li[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+
+.panel small {
+  color: var(--ink-soft);
+}
+
+.message {
+  padding: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}

@@ -2,7 +2,7 @@
 
 Helps a truck driver choose the safest of three routes, based on the weather, the load weight and the travel time.
 
-**Status:** Django and React run and talk to each other, and the risk rules are in place. Places, routes and weather come next.
+**Status:** you can search for US places, and the risk rules are in place. Routes and weather come next.
 
 ## Run it on your computer
 
@@ -28,7 +28,19 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The page should say "Connected to Django."
+Then open http://localhost:5173 and type a city. If you see suggestions, both parts are working.
+
+## How the place search works
+
+React sends the typed text to Django (`/api/places/?q=dall`). Django asks [Photon](https://photon.komoot.io), a free search service built on OpenStreetMap data, and sends back up to six US places with their positions.
+
+- The search starts after three letters and a short pause in typing.
+- Names look for cities first. Text with a number, such as a ZIP code or an address, searches everything.
+- Django remembers each search for up to a day, because Photon is a shared public server that asks for fair use.
+- Some states have several towns with the same name, such as three Oakwoods in Ohio, so each suggestion shows its county.
+- Photon doesn't know short forms such as "NYC". Type "New York" instead.
+
+The code is in `backend/trips/services/places.py` and `frontend/src/components/PlaceInput.tsx`.
 
 ## How risk is worked out
 
