@@ -75,7 +75,7 @@ When the driver presses **Compare routes**, this happens:
 | `backend/config/` | Django's settings and web addresses |
 | `backend/trips/views.py` | The four API endpoints |
 | `backend/trips/serializers.py` | Checks what the page sends |
-| `backend/trips/services/` | The logic, with no web code in it |
+| `backend/trips/services/` | The logic, with one file for each job |
 | &nbsp;&nbsp;`trip.py` | Runs the steps above in order. **Start reading here.** |
 | &nbsp;&nbsp;`routing.py`, `tomtom.py`, `valhalla.py` | Three different truck routes |
 | &nbsp;&nbsp;`checkpoints.py` | Checkpoints, arrival times and time zones |
