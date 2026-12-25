@@ -15,7 +15,14 @@ Helps a truck driver choose the safest of three routes, based on the weather, th
 
 You need Python 3.12 or newer and Node 22.12 or newer. The commands are for Windows. On macOS or Linux, use `.venv/bin/python` instead of `.venv\Scripts\python`, and `cp` instead of `copy`.
 
-**1. Backend (Django)**
+**1. Get the code**
+
+```
+git clone https://github.com/mohith7655/truck-weather-routing.git
+cd truck-weather-routing
+```
+
+**2. Backend (Django)**
 
 ```
 cd backend
@@ -27,7 +34,7 @@ copy .env.example .env
 
 Open `.env` and replace `change-me` with any long random text.
 
-**2. Frontend (React)**, in a second terminal
+**3. Frontend (React)**, in a second terminal
 
 ```
 cd frontend
@@ -37,7 +44,7 @@ npm run dev
 
 Then open http://localhost:5173 and compare the routes of a trip.
 
-**3. TomTom key (optional)**
+**4. TomTom key (optional)**
 
 The app works without any key. It then uses a free routing server run by volunteers, which refuses trips over about 930 miles in a straight line. For longer trips, make a free key at https://my.tomtom.com and put it in `backend/.env` after `TOMTOM_API_KEY=`. Then restart Django.
 
