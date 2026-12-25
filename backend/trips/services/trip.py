@@ -78,20 +78,23 @@ def _name(level):
 
 
 def _notices(scores):
-    """Things the driver must know about the whole trip."""
+    """Things the driver must know about the whole trip. The page styles each kind."""
     notices = []
     if any(score.miles_without_forecast for score in scores):
         last_day = last_forecast_day()
-        notices.append(
+        text = (
             "Part of this trip has no weather forecast yet, so no route is recommended. "
             f"The forecast currently ends on {last_day:%B} {last_day.day}."
         )
+        notices.append({"kind": "no_forecast", "text": text})
     elif all(score.miles[RiskLevel.NO_TRAVEL] for score in scores):
-        notices.append(
+        text = (
             "Do not drive this trip as planned. Every route crosses No Travel weather. "
             "Try another departure time."
         )
+        notices.append({"kind": "no_travel", "text": text})
     if len(scores) < WANTED_ROUTES:
         found = "Only one truck route was" if len(scores) == 1 else "Only two truck routes were"
-        notices.append(f"{found} found. Every other option uses mostly the same road.")
+        text = f"{found} found. Every other option uses mostly the same road."
+        notices.append({"kind": "fewer_routes", "text": text})
     return notices

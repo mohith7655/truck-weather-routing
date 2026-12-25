@@ -1,0 +1,31 @@
+.details {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.details h3 {
+  margin: 0;
+  padding-right: 1.75rem; /* room for the close button */
+  font-size: 1.0625rem;
+}
+
+.risk {
+  margin: 0.375rem 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.details table {
+  border-collapse: collapse;
+}
+
+.details :is(th, td) {
+  padding: 0.25rem 0.625rem 0.25rem 0;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.details td:last-child {
+  padding-right: 0;
+}

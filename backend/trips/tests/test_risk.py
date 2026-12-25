@@ -1,3 +1,7 @@
+import json
+import re
+
+from django.conf import settings
 from django.test import SimpleTestCase
 
 from trips.services.risk import (
@@ -123,3 +127,16 @@ class CheckpointRiskTests(SimpleTestCase):
         causes = risk_by_cause(40, 0.15, 2.5, load_lb=45_000)
         expected = {"wind": HIGH, "rain": MODERATE, "snow": SEVERE, "load": SEVERE}
         self.assertEqual(causes, expected)
+
+
+class SameRulesOnThePageTests(SimpleTestCase):
+    """The page colors its heatmap with its own copy of the numbers. It must stay the same."""
+
+    def test_every_level_starts_at_the_same_number(self):
+        page = (settings.BASE_DIR.parent / "frontend/src/risk.ts").read_text(encoding="utf-8")
+        for cause, rule in {"wind": wind_risk, "rain": rain_risk, "snow": snow_risk}.items():
+            starts = json.loads(re.search(rf"{cause}: .*starts: (\[.+?\])", page)[1])
+            for level, start in enumerate(starts):
+                with self.subTest(cause=cause, start=start):
+                    self.assertEqual(rule(start + 0.001), level)
+                    self.assertEqual(rule(start - 0.001), max(level - 1, LOW))

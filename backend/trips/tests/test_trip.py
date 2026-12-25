@@ -100,20 +100,22 @@ class TripTests(EndpointTests):
     def test_no_travel_weather_on_every_route_gives_a_clear_warning(self):
         self.weather = lambda lat, lon: {"wind_mph": 60}
         answer = self.ask().json()
-        self.assertIn("Do not drive this trip as planned", answer["notices"][0])
+        self.assertEqual(answer["notices"][0]["kind"], "no_travel")
+        self.assertIn("Do not drive this trip as planned", answer["notices"][0]["text"])
         self.assertEqual(answer["routes"][0]["miles_by_risk"]["no_travel"], 800)
 
     def test_no_warning_when_one_route_is_free_of_no_travel_weather(self):
         self.windy_in_the_west(60)
         answer = self.ask().json()
-        self.assertNotIn("Do not drive", " ".join(answer["notices"]))
+        self.assertNotIn("no_travel", [notice["kind"] for notice in answer["notices"]])
         self.assertEqual(answer["routes"][0]["minutes"], 780)
 
     def test_a_trip_past_the_forecast_says_so_and_recommends_nothing(self):
         # Leave on the last evening of the forecast, so only the first hours have weather.
         departure = f"{self.last_day}T12:00"
         answer = self.ask(departure=departure).json()
-        self.assertIn("no weather forecast yet", answer["notices"][0])
+        self.assertEqual(answer["notices"][0]["kind"], "no_forecast")
+        self.assertIn("no weather forecast yet", answer["notices"][0]["text"])
         for found in answer["routes"]:
             self.assertFalse(found["recommended"])
             self.assertGreater(found["miles_by_risk"]["low"], 0)
@@ -122,10 +124,11 @@ class TripTests(EndpointTests):
             self.assertIsNone(found["checkpoints"][-1]["risk"])
 
     def test_fewer_than_three_routes_are_explained(self):
-        self.assertIn("Only two truck routes were found", self.ask().json()["notices"][0])
+        (notice,) = self.ask().json()["notices"]
+        self.assertIn("Only two truck routes were found", notice["text"])
         self.routes = self.routes[:1]
         answer = self.ask().json()
-        self.assertIn("Only one truck route was found", answer["notices"][0])
+        self.assertIn("Only one truck route was found", answer["notices"][0]["text"])
         self.assertTrue(answer["routes"][0]["recommended"])
 
 
@@ -188,7 +191,7 @@ class HeatmapTests(EndpointTests):
         self.routes = [build_route([DALLAS, (32.753, -97.333)], [(0, 0, 0), (1, 33, 2100)])]
         short_trip = self.ask().json()["grid"]
         self.assertLess(short_trip["spacing"], long_trip["spacing"])
-        self.assertLessEqual(len(long_trip["points"]), 150)
+        self.assertLessEqual(len(long_trip["points"]), 210)
 
     def test_hours_past_the_forecast_are_empty(self):
         weather = self.heatmap([{"lat": 40, "lon": -100}], f"{self.last_day}T12:00Z").json()
@@ -197,5 +200,5 @@ class HeatmapTests(EndpointTests):
         self.assertEqual(wind[11:], [None] * 38)
 
     def test_too_many_points_are_refused(self):
-        answer = self.heatmap([{"lat": 40, "lon": -100}] * 151, "2030-01-01T00:00Z")
+        answer = self.heatmap([{"lat": 40, "lon": -100}] * 211, "2030-01-01T00:00Z")
         self.assertEqual(answer.status_code, 400)

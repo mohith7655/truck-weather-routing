@@ -59,7 +59,8 @@ def place_checkpoints(route, interval_miles, departure):
                 position=position,
                 eta=eta.astimezone(time_zone_at(position)),
                 miles_covered=end - start,
-                line=simplify(route.piece(start, end)),
+                # Both halves are simplified on their own, so the checkpoint stays on the line.
+                line=simplify(route.piece(start, mile)) + simplify(route.piece(mile, end))[1:],
             )
         )
     return checkpoints

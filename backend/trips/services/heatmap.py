@@ -6,7 +6,7 @@ from math import ceil
 from .weather import get_forecasts, weather_at
 
 HOURS = 48
-MAX_POINTS = 150
+MAX_POINTS = 210
 SPACINGS = (0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3)  # degrees
 STEP_MILES = 2
 

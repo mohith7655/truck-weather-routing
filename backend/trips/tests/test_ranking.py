@@ -64,8 +64,16 @@ class RankingTests(SimpleTestCase):
         self.assertIn("exactly equal", reasons[1])
 
     def test_when_all_have_no_travel_miles_the_fewest_wins(self):
-        order, _ = rank_routes([score(no_travel=30), score(no_travel=5), score(no_travel=12)])
+        order, reasons = rank_routes([score(no_travel=30), score(no_travel=5), score(no_travel=12)])
         self.assertEqual(order, [1, 2, 0])
+        # It is only the least risky one. An unsafe route is never called recommended.
+        self.assertTrue(reasons[1].startswith("Least risky because it has fewer No Travel miles"))
+        self.assertIn("on the least risky route", reasons[0])
+
+    def test_a_single_route_needs_no_comparison(self):
+        order, reasons = rank_routes([score()])
+        self.assertEqual(order, [0])
+        self.assertIn("only truck route", reasons[0])
 
     def test_the_others_are_compared_with_the_recommended_route(self):
         order, reasons = rank_routes([score(high=40), score(), score(severe=5)])

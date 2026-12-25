@@ -46,6 +46,10 @@ class PlacementTests(SimpleTestCase):
         for this, following in zip(checkpoints, checkpoints[1:], strict=False):
             self.assertEqual(this.line[-1], following.line[0])
 
+    def test_every_checkpoint_is_a_point_on_its_own_piece_of_road(self):
+        for checkpoint in place_checkpoints(straight_route(45, 1), 10, NOON):
+            self.assertIn(checkpoint.position, checkpoint.line)
+
 
 class EtaTests(SimpleTestCase):
     def etas(self, route, interval, departure):

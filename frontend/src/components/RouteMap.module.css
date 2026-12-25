@@ -1,0 +1,85 @@
+.map {
+  position: relative;
+  min-height: 0;
+  background: #e8edee;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  font: inherit;
+}
+
+.canvas :global(.maplibregl-popup) {
+  z-index: 3; /* above the letters and the truck */
+}
+
+.canvas :global(.maplibregl-popup-content) {
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+}
+
+.canvas :global(.maplibregl-popup-close-button) {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1.375rem;
+  color: var(--ink);
+}
+
+.failed {
+  position: absolute;
+  inset: 1rem auto auto 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.375rem;
+}
+
+.label {
+  padding: 0.3125rem 0.625rem 0.1875rem;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.label[data-selected='true'] {
+  z-index: 1;
+  color: #fff;
+  background: var(--ink);
+  border-color: #fff;
+}
+
+@media (width < 40rem) {
+  .label span {
+    display: none; /* on a small map, the letter alone leaves more of the road in view */
+  }
+}
+
+.label:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.truck {
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  color: #fff;
+  background: var(--sign);
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--ink);
+  pointer-events: none;
+}
+
+.truck svg {
+  width: 1.375rem;
+}

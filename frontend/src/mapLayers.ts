@@ -1,0 +1,149 @@
+import type { Feature, FeatureCollection } from 'geojson'
+import type { LineLayerSpecification, Map as MapView } from 'maplibre-gl'
+import type { Trip } from './api/client'
+import { clockTime } from './format'
+import { NO_FORECAST, RISK_LEVELS, riskLevel } from './risk'
+
+const INK = '#12262b'
+const ICON_PIXELS = 48
+
+/** Adds empty layers for the roads and checkpoints. RouteMap fills them for each trip. */
+export function addLayers(map: MapView) {
+  for (const { label, color, shape } of [...RISK_LEVELS, NO_FORECAST]) {
+    map.addImage(label, drawIcon(shape, color), { pixelRatio: 2 })
+  }
+  map.addSource('roads', { type: 'geojson', data: collection([]) })
+  map.addSource('checkpoints', { type: 'geojson', data: collection([]) })
+
+  // Roads go under the names of the cities. The recommended route is drawn wider, and last.
+  const firstName = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id
+  const layout: LineLayerSpecification['layout'] = {
+    'line-cap': 'round',
+    'line-join': 'round',
+    'line-sort-key': ['case', ['get', 'recommended'], 1, 0],
+  }
+  map.addLayer(
+    {
+      id: 'road-edges',
+      type: 'line',
+      source: 'roads',
+      layout,
+      paint: { 'line-color': INK, 'line-width': ['case', ['get', 'recommended'], 11, 5] },
+    },
+    firstName,
+  )
+  map.addLayer(
+    {
+      id: 'roads',
+      type: 'line',
+      source: 'roads',
+      layout,
+      paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['get', 'recommended'], 6, 3] },
+    },
+    firstName,
+  )
+
+  map.addLayer({
+    id: 'other-checkpoints',
+    type: 'circle',
+    source: 'checkpoints',
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 1.5, 8, 4],
+      'circle-color': '#fff',
+      'circle-stroke-color': INK,
+      'circle-stroke-width': 1,
+    },
+  })
+  map.addLayer({
+    id: 'checkpoints',
+    type: 'symbol',
+    source: 'checkpoints',
+    layout: {
+      // Icons are always drawn. An arrival time only appears where there is room for it.
+      'icon-image': ['get', 'icon'],
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.45, 8, 0.8],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'text-field': ['get', 'time'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12,
+      'text-anchor': 'left',
+      'text-offset': [0.9, 0],
+      'text-padding': 10,
+      'text-optional': true,
+    },
+    paint: { 'text-color': INK, 'text-halo-color': '#fff', 'text-halo-width': 2 },
+  })
+}
+
+/** One line for every checkpoint, so that each stretch of road can have its own color. */
+export function roadData(trip: Trip | null) {
+  return collection(
+    (trip?.routes ?? []).flatMap(({ recommended, checkpoints }, route) =>
+      checkpoints.map(({ risk, line }) => ({
+        type: 'Feature',
+        properties: { route, recommended, color: riskLevel(risk).color },
+        geometry: { type: 'LineString', coordinates: line },
+      })),
+    ),
+  )
+}
+
+export function checkpointData(trip: Trip | null) {
+  return collection(
+    (trip?.routes ?? []).flatMap(({ checkpoints }, route) =>
+      checkpoints.map(({ risk, eta, time_zone, lon, lat }, index) => ({
+        type: 'Feature',
+        properties: {
+          route,
+          index,
+          icon: riskLevel(risk).label,
+          time: clockTime(eta, time_zone, {}),
+        },
+        geometry: { type: 'Point', coordinates: [lon, lat] },
+      })),
+    ),
+  )
+}
+
+/** The corners of the box that all routes fit in. */
+export function tripBounds(trip: Trip): [number, number, number, number] {
+  const points = trip.routes.flatMap((route) => route.checkpoints.flatMap(({ line }) => line))
+  const lons = points.map(([lon]) => lon)
+  const lats = points.map(([, lat]) => lat)
+  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)]
+}
+
+/** The checkpoint furthest from the other routes, where a label for this route is clearest. */
+export function labelSpot(trip: Trip, route: number): [number, number] {
+  const { checkpoints } = trip.routes[route]
+  const others = trip.routes.filter((_, i) => i !== route).flatMap((other) => other.checkpoints)
+  let best = checkpoints[Math.floor(checkpoints.length / 2)]
+  let widest = 0
+  for (const spot of others.length ? checkpoints : []) {
+    const gaps = others.map(({ lon, lat }) => Math.hypot(lon - spot.lon, lat - spot.lat))
+    const gap = Math.min(...gaps)
+    if (gap > widest) [best, widest] = [spot, gap]
+  }
+  return [best.lon, best.lat]
+}
+
+function collection(features: Feature[]): FeatureCollection {
+  return { type: 'FeatureCollection', features }
+}
+
+function drawIcon(shape: string, color: string) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = ICON_PIXELS
+  const context = canvas.getContext('2d')!
+  context.translate(4, 4)
+  context.scale(2, 2) // the shapes are drawn in a box of 20 by 20
+  const path = new Path2D(shape)
+  context.lineJoin = 'round'
+  context.lineWidth = 3
+  context.strokeStyle = INK
+  context.stroke(path)
+  context.fillStyle = color
+  context.fill(path)
+  return context.getImageData(0, 0, ICON_PIXELS, ICON_PIXELS)
+}

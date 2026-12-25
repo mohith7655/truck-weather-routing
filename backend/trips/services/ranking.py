@@ -69,12 +69,14 @@ def rank_routes(scores):
 
     order = sorted(range(len(scores)), key=lambda i: scores[i].ranking())
     if len(order) == 1:
-        return order, ["Recommended because it is the only route."]
+        return order, ["This is the only truck route that was found."]
     best, next_best = scores[order[0]], scores[order[1]]
+    # A route with No Travel miles can be the least risky one, but it is never recommended.
+    title = "Least risky" if best.miles[RiskLevel.NO_TRAVEL] else "Recommended"
     reasons = [
-        _compare(best, next_best, "Recommended", "the next best route")
+        _compare(best, next_best, title, "the next best route")
         if score is best
-        else _compare(score, best, "Not recommended", "the recommended route")
+        else _compare(score, best, "Not recommended", f"the {title.lower()} route")
         for score in scores
     ]
     return order, reasons

@@ -1,0 +1,82 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.table th,
+.table td {
+  padding: 0.5rem 0.25rem;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.table :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.table thead th {
+  padding-bottom: 0;
+}
+
+.units td {
+  padding-top: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.table tbody tr {
+  position: relative;
+  border-top: 1px solid var(--line);
+}
+
+.table tbody tr[data-open='true'] {
+  background: var(--accent-soft);
+}
+
+.table button {
+  padding: 0;
+  white-space: inherit;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* The whole row reacts to a click, not only the time. */
+.table button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.table button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.table th small {
+  display: block;
+}
+
+.table small {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+@media (width < 25rem) {
+  .table {
+    font-size: 0.875rem;
+  }
+
+  .table :is(th, td) {
+    white-space: normal;
+  }
+}

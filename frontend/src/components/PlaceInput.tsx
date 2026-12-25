@@ -3,6 +3,8 @@ import type { Place } from '../api/client'
 import { usePlaceSearch, type PlaceSearch } from './usePlaceSearch'
 import styles from './PlaceInput.module.css'
 
+const PICK_A_PLACE = 'Pick a place from the list.'
+
 interface PlaceInputProps {
   label: string
   value: Place | null
@@ -55,6 +57,8 @@ export function PlaceInput({ label, value, onChange }: PlaceInputProps) {
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
+        // The browser shows this message when the form is sent without a picked place.
+        ref={(input) => input?.setCustomValidity(value ? '' : PICK_A_PLACE)}
         type="text"
         role="combobox"
         autoComplete="off"
@@ -100,7 +104,7 @@ export function PlaceInput({ label, value, onChange }: PlaceInputProps) {
           {message}
         </p>
       )}
-      {!open && text && !value && <p className={styles.hint}>Pick a place from the list.</p>}
+      {!open && text && !value && <p className={styles.hint}>{PICK_A_PLACE}</p>}
     </div>
   )
 }
