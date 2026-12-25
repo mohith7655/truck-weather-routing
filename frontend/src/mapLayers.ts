@@ -1,17 +1,19 @@
 import type { Feature, FeatureCollection } from 'geojson'
-import type { LineLayerSpecification, Map as MapView } from 'maplibre-gl'
+import type { ExpressionSpecification, LineLayerSpecification, Map as MapView } from 'maplibre-gl'
 import type { Trip } from './api/client'
 import { clockTime } from './format'
 import { NO_FORECAST, RISK_LEVELS, riskLevel } from './risk'
 
 const INK = '#12262b'
 const ICON_PIXELS = 48
+const RISKIEST_FIRST: ExpressionSpecification = ['-', ['get', 'level']]
 
 /** Adds empty layers for the roads and checkpoints. RouteMap fills them for each trip. */
 export function addLayers(map: MapView) {
   for (const { label, color, shape } of [...RISK_LEVELS, NO_FORECAST]) {
     map.addImage(label, drawIcon(shape, color), { pixelRatio: 2 })
   }
+  map.addImage('dot', drawIcon(RISK_LEVELS[0].shape, '#fff'), { pixelRatio: 2 })
   map.addSource('roads', { type: 'geojson', data: collection([]) })
   map.addSource('checkpoints', { type: 'geojson', data: collection([]) })
 
@@ -43,36 +45,45 @@ export function addLayers(map: MapView) {
     firstName,
   )
 
+  // MapLibre never lets these three overlap. The last layer gets its place first: the icons
+  // of the selected route, then their times, then the dots of the other routes. What has no
+  // room appears when the user zooms in.
   map.addLayer({
     id: 'other-checkpoints',
-    type: 'circle',
+    type: 'symbol',
     source: 'checkpoints',
-    paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 1.5, 8, 4],
-      'circle-color': '#fff',
-      'circle-stroke-color': INK,
-      'circle-stroke-width': 1,
+    layout: {
+      'icon-image': 'dot',
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.25, 8, 0.5],
+      'icon-padding': 5,
     },
+  })
+  map.addLayer({
+    id: 'times',
+    type: 'symbol',
+    source: 'checkpoints',
+    layout: {
+      'symbol-sort-key': RISKIEST_FIRST,
+      'text-field': ['get', 'time'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12,
+      // Above a road that goes east or west, and to the right of any other road
+      'text-anchor': ['case', ['get', 'eastWest'], 'bottom', 'left'],
+      'text-offset': ['case', ['get', 'eastWest'], ['literal', [0, -1.3]], ['literal', [1.3, 0]]],
+      'text-padding': 5,
+    },
+    paint: { 'text-color': INK, 'text-halo-color': '#fff', 'text-halo-width': 2 },
   })
   map.addLayer({
     id: 'checkpoints',
     type: 'symbol',
     source: 'checkpoints',
     layout: {
-      // Icons are always drawn. An arrival time only appears where there is room for it.
+      'symbol-sort-key': RISKIEST_FIRST,
       'icon-image': ['get', 'icon'],
       'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.45, 8, 0.8],
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
-      'text-field': ['get', 'time'],
-      'text-font': ['Noto Sans Bold'],
-      'text-size': 12,
-      'text-anchor': 'left',
-      'text-offset': [0.9, 0],
-      'text-padding': 10,
-      'text-optional': true,
+      'icon-padding': 0,
     },
-    paint: { 'text-color': INK, 'text-halo-color': '#fff', 'text-halo-width': 2 },
   })
 }
 
@@ -92,18 +103,27 @@ export function roadData(trip: Trip | null) {
 export function checkpointData(trip: Trip | null) {
   return collection(
     (trip?.routes ?? []).flatMap(({ checkpoints }, route) =>
-      checkpoints.map(({ risk, eta, time_zone, lon, lat }, index) => ({
+      checkpoints.map(({ risk, eta, time_zone, lon, lat, line }, index) => ({
         type: 'Feature',
         properties: {
           route,
           index,
+          level: RISK_LEVELS.findIndex((level) => level.id === risk),
           icon: riskLevel(risk).label,
-          time: clockTime(eta, time_zone, {}),
+          time: index ? clockTime(eta, time_zone, {}) : '', // the truck covers the first one
+          eastWest: goesEastWest(line),
         },
         geometry: { type: 'Point', coordinates: [lon, lat] },
       })),
     ),
   )
+}
+
+/** True if a stretch of road goes mostly to the east or west. A diagonal road doesn't count. */
+function goesEastWest(line: [number, number][]) {
+  const [startLon, startLat] = line[0]
+  const [endLon, endLat] = line.at(-1)!
+  return Math.abs(endLon - startLon) > 2 * Math.abs(endLat - startLat)
 }
 
 /** The corners of the box that all routes fit in. */

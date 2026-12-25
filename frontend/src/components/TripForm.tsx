@@ -80,6 +80,7 @@ export const TripForm = memo(function TripForm({ loading, onSubmit }: TripFormPr
       <button type="submit" disabled={loading}>
         {loading ? 'Checking roads and weather…' : 'Compare routes'}
       </button>
+      {loading && <p className={styles.patience}>Long trips can take up to 20 seconds.</p>}
     </form>
   )
 })

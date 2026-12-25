@@ -74,6 +74,7 @@ export default function RouteMap(props: RouteMapProps) {
   // Icons and times for the selected route, small dots for the others
   useEffect(() => {
     map?.setFilter('checkpoints', ['==', ['get', 'route'], selected])
+    map?.setFilter('times', ['==', ['get', 'route'], selected])
     map?.setFilter('other-checkpoints', ['!=', ['get', 'route'], selected])
   }, [map, selected])
 
@@ -150,7 +151,7 @@ export default function RouteMap(props: RouteMapProps) {
   useEffect(() => {
     if (!map) return
     function find({ point: { x, y } }: MapMouseEvent) {
-      const layers = ['checkpoints', 'other-checkpoints', 'roads']
+      const layers = ['checkpoints', 'times', 'other-checkpoints', 'roads']
       const near: [[number, number], [number, number]] = [
         [x - 5, y - 5],
         [x + 5, y + 5],

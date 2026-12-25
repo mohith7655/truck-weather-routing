@@ -116,6 +116,19 @@
   cursor: progress;
 }
 
+/* Appears only when the answer has taken 4 seconds already. */
+.patience {
+  font-size: 0.9375rem;
+  text-align: center;
+  animation: appear 0.3s 4s both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 .sign :is(input, button):focus-visible,
 .choices label:has(:focus-visible) {
   outline: 3px solid #fff;

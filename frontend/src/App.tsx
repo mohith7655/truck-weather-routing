@@ -141,5 +141,5 @@ function heatmapMessage({ weather, weatherError }: Plan, hour: number) {
   if (weatherError) return weatherError
   if (!weather) return 'Loading the heatmap…'
   if (!hasForecast(weather, hour)) return 'The forecast ends before this hour.'
-  return 'The heatmap blends nearby forecasts. Checkpoints are exact.'
+  return 'The heatmap blends nearby forecasts. Checkpoints set the risk.'
 }
