@@ -120,9 +120,15 @@ A trip request looks like this. The departure is the local time at the origin.
 
 ### Three different routes
 
-The routing service suggests a few routes, but some can be near copies. Two routes count as the same when they share 80% or more of their road, and the copy is dropped. If fewer than three are left, the app asks for routes through points beside the middle of the trip. A route is skipped when it takes more than 2.5 times as long as the fastest one, or when it drives up a road and back down it.
+The routing service suggests a few routes, but some can be near copies. Two routes count as the same when they share 80% or more of their road, and the copy is dropped. If fewer than three are left, the app asks for routes through points beside the middle of the trip. It skips a route that
 
-Some places simply have fewer than three good truck roads. The page then says so instead of showing a copy.
+- takes more than 2.5 times as long as the fastest one,
+- drives up a road and back down it, or
+- leaves the US, because a truck needs permits for Canada and Mexico. Only a trip to Alaska has no other way.
+
+Looking for other routes takes longer the longer a trip is. So on trips over 800 miles in a straight line, the app asks TomTom for the best route only, and finds the others faster through the points beside it.
+
+Some places simply have fewer than three good truck roads. The page then says so instead of showing a copy. And some have none, because a road on the way doesn't allow a truck that is 72 ft long.
 
 ### Checkpoints, arrival times and weather
 
@@ -131,6 +137,7 @@ Some places simply have fewer than three good truck roads. The page then says so
 - Arrival times are added up in UTC and shown in the local time of each checkpoint. This stays correct across time zones and when the clocks change.
 - A truck that arrives at 2:20 PM gets the forecast for the hour from 2 to 3 PM.
 - If part of the trip is after the last forecast day, those checkpoints say "No forecast" and no route is recommended.
+- Checkpoints that would overlap on the map are hidden until the driver zooms in. The riskiest ones come first, and the table always lists all of them.
 
 ### Risk levels
 
@@ -187,7 +194,7 @@ The order in the assessment has one side effect. Travel time comes last, so a lo
 
 | Job | Service | Key | Free limit |
 |---|---|---|---|
-| Truck routes | [TomTom](https://docs.tomtom.com/routing-api/documentation/tomtom-maps/calculate-route) | Free key | 20,000 requests a month |
+| Truck routes | [TomTom](https://docs.tomtom.com/routing-api/documentation/tomtom-maps/calculate-route) | Free key | 20,000 requests a month, 5 a second |
 | Truck routes without a key | [Valhalla](https://valhalla.openstreetmap.de) by FOSSGIS | None | 1 request a second, trips up to 1,500 km |
 | Weather | [Open-Meteo](https://open-meteo.com) | None | 600 places a minute, 5,000 an hour, 10,000 a day |
 | Place search | [Photon](https://photon.komoot.io) | None | Fair use |
@@ -195,17 +202,19 @@ The order in the assessment has one side effect. Travel time comes last, so a lo
 
 How the app stays inside them:
 
-- Places close together share a forecast, and up to 100 of them go into one request.
+- Places close together share a forecast from at most 5 miles away, and up to 100 places go into one request. Only trips over about 1,400 miles with a checkpoint every 10 miles share more widely, up to about 20 miles.
 - Forecasts are remembered for an hour and place searches for a day.
-- Valhalla gets at most one request a second. This is why some trips take a few seconds.
+- TomTom gets at most two requests at the same time, and Valhalla one a second.
 - Each address may send 120 requests a minute to this app.
 
 What else to know:
 
-- A new long trip needs 200 to 460 forecast places, so a few of them within a minute can reach the weather limit. The page then says so. If only the heatmap is missing, the page loads it again by itself a minute later.
+- A new trip takes 2 to 12 seconds, and up to 20 from coast to coast. Most of that is waiting for other services.
+- A new long trip needs 200 to 590 forecast places, so a second one within a minute can reach the weather limit. The page then says so. If only the heatmap is missing, the page loads it again by itself a minute later.
+- The weather service counts requests for each internet address. On shared hosting, other apps at the same address use up the same limit.
 - TomTom's terms don't allow storing its routes, so they are never remembered.
-- The TomTom part is tested with a sample answer based on its documentation, but not yet with a real key.
-- The heatmap blends nearby forecasts, so close to the edge of a level it can show the next level up or down. The checkpoints are exact.
+- The TomTom part was checked with a real key on about 50 trips. Its automated tests use a sample answer, so they need no key.
+- The heatmap blends nearby forecasts, so close to the edge of a level it can show the next level up or down. The risk always comes from the checkpoints.
 - Everything is remembered in the memory of one server process. More processes would need a shared cache, such as Redis.
 - The page has no automated tests of its own. It was checked in Chrome and Edge, at desktop and phone sizes.
 - This is a demo. It doesn't know about road closures, chain rules or weather warnings.
@@ -214,16 +223,20 @@ What else to know:
 
 The tests cover every risk threshold just below its edge and exactly on it, every load rule, arrival times across time zones and clock changes, and every step of the ranking. None of them uses the internet.
 
-These real trips were also checked, with the forecasts of December 25, 2026:
+These real trips were also checked, with TomTom's routes and the forecasts of December 25, 2026:
 
 | Trip | Result |
 |---|---|
-| Short: Dallas to Fort Worth | All routes have the same risk, so 35 minutes beats 40 |
-| Long: Seattle to Salt Lake City, 933 miles | Same risk again, so it beats a route of 1,009 miles |
-| Snow: Sacramento to Reno | Up to 2.78 in/hr on the mountain pass. The route with the fewest dangerous miles wins |
+| Short: Dallas to Fort Worth | All routes have the same risk, so 37 minutes beats 49 |
+| Long: Seattle to Salt Lake City, 847 miles | Same risk again, so 12 hours beats 15 |
+| Coast to coast: Los Angeles to New York, 2,850 miles | Three different routes. The one with the fewest High miles wins |
+| Snow: Sacramento to Reno | Up to 2.78 in/hr on I-80, which is Severe, and 3.69 on the way around, which is No Travel. I-80 wins |
 | Rain: Norfolk to Nags Head | Over 1.00 in/hr on both direct roads, which is No Travel. The app recommends the longer way around |
-| Storm: Boston to Provincetown | Wind of up to 57.6 mph. Both routes have No Travel miles, so the page warns not to drive |
-| Far ahead: Dallas to Denver on January 9 | 362 of 887 miles have no forecast yet, so nothing is recommended |
+| Storm: Boston to Provincetown with 42,000 lb | Wind of up to 58 mph. All three routes have No Travel miles, so the page warns not to drive |
+| The same storm with 20,000 lb | The load rules no longer apply, and the direct road is recommended |
+| Far ahead: Dallas to Denver on January 9 | 221.5 of 884 miles have no forecast yet, so nothing is recommended |
+| Near the border: Detroit to Buffalo | The shortest way goes through Canada. The app stays in the US and says that it found only two routes |
+| No truck road: Eureka to San Francisco | The page says that the roads there may not allow a 72 ft truck |
 | Too long: Los Angeles to New York without a TomTom key | A clear message instead of a route |
 
 ## Put it online
