@@ -22,16 +22,29 @@ class ServiceUnavailable(APIException):
     status_code = 503
 
 
+class RequestRefused(ServiceUnavailable):
+    """The service did answer, but said no, for example because it found no route."""
+
+    def __init__(self, message, answer):
+        super().__init__(message)
+        self.answer = answer
+
+
 def get_json(service_name, url, params):
     """Ask another web service for something and return its JSON answer."""
+    not_answering = f"{service_name} is not answering right now. Please try again in a moment."
     try:
         response = requests.get(url, params=params, headers=HEADERS, timeout=TIME_LIMIT_SECONDS)
+        if response.status_code == 400:
+            logger.warning("%s refused the request", service_name)
+            raise RequestRefused(not_answering, response.json())
+        if response.status_code == 429:
+            logger.warning("%s: too many requests", service_name)
+            raise ServiceUnavailable(f"{service_name} is busy. Please try again in a minute.")
         response.raise_for_status()
         return response.json()
     except requests.RequestException as error:
         # The full error text can contain the web address with an API key in it,
         # so only the kind of error is written to the log.
         logger.warning("%s failed: %s", service_name, type(error).__name__)
-        raise ServiceUnavailable(
-            f"{service_name} is not answering right now. Please try again in a moment."
-        ) from error
+        raise ServiceUnavailable(not_answering) from error

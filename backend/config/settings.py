@@ -27,6 +27,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.gzip.GZipMiddleware",  # compresses answers, so they arrive faster
     "django.middleware.common.CommonMiddleware",
 ]
 
@@ -35,6 +36,19 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 # Nothing is stored, so there is no database.
 DATABASES = {}
+
+# Weather and places are remembered in the server's own memory for a while.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "OPTIONS": {"MAX_ENTRIES": 5000},
+    }
+}
+
+# Truck routes come from TomTom when there is a key. Without one, they come from a free
+# service that needs no key.
+TOMTOM_API_KEY = os.environ.get("TOMTOM_API_KEY", "")
+VALHALLA_URL = os.environ.get("VALHALLA_URL") or "https://valhalla1.openstreetmap.de/route"
 
 REST_FRAMEWORK = {
     # Requests and answers are always JSON, the format React works with.
