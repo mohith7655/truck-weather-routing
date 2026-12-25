@@ -75,15 +75,20 @@ def load_risk(wind_mph, load_lb):
     return RiskLevel.LOW
 
 
+def risk_by_cause(wind_mph, rain_in_hr, snow_in_hr, load_lb):
+    """The level that each cause would give on its own, so the page can show why."""
+    return {
+        "wind": wind_risk(wind_mph),
+        "rain": rain_risk(rain_in_hr),
+        "snow": snow_risk(snow_in_hr),
+        "load": load_risk(wind_mph, load_lb),
+    }
+
+
 def checkpoint_risk(wind_mph, rain_in_hr, snow_in_hr, load_lb):
     """
     The risk at one checkpoint: the worst of the weather and the load rules.
 
     Taking the worst means the load rules can raise the risk but never lower it.
     """
-    return max(
-        wind_risk(wind_mph),
-        rain_risk(rain_in_hr),
-        snow_risk(snow_in_hr),
-        load_risk(wind_mph, load_lb),
-    )
+    return max(risk_by_cause(wind_mph, rain_in_hr, snow_in_hr, load_lb).values())

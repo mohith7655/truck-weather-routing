@@ -7,4 +7,6 @@ from . import views
 urlpatterns = [
     path("health/", views.health),
     path("places/", views.places),
+    path("trip/", views.trip),
+    path("heatmap/", views.heatmap),
 ]

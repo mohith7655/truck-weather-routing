@@ -4,6 +4,7 @@ from trips.services.risk import (
     RiskLevel,
     checkpoint_risk,
     rain_risk,
+    risk_by_cause,
     snow_risk,
     wind_risk,
 )
@@ -117,3 +118,8 @@ class CheckpointRiskTests(SimpleTestCase):
 
     def test_a_heavy_load_only_matters_in_strong_wind(self):
         self.assertEqual(checkpoint_risk(10, 0.30, 0, load_lb=45_000), HIGH)
+
+    def test_each_cause_has_its_own_level(self):
+        causes = risk_by_cause(40, 0.15, 2.5, load_lb=45_000)
+        expected = {"wind": HIGH, "rain": MODERATE, "snow": SEVERE, "load": SEVERE}
+        self.assertEqual(causes, expected)
