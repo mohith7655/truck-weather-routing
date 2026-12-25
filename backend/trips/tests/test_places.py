@@ -4,7 +4,7 @@ import requests
 from django.core.cache import cache
 from django.test import SimpleTestCase
 
-GET = "trips.services.http_client.requests.get"
+GET = "trips.services.http_client.session.get"
 
 DALLAS = {
     "geometry": {"coordinates": [-96.797, 32.776]},

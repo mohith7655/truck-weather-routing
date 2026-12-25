@@ -1,0 +1,8 @@
+# What the Dockerfile must not copy: secrets, local tools and files that it makes itself
+**/.env
+**/.venv
+**/__pycache__
+**/node_modules
+**/dist
+.git
+.claude

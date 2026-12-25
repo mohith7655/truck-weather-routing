@@ -27,12 +27,18 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # sends the built React page
     "django.middleware.gzip.GZipMiddleware",  # compresses answers, so they arrive faster
     "django.middleware.common.CommonMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
+
+# On a public server, Django also sends the finished React page, which "npm run build" makes.
+WHITENOISE_ROOT = BASE_DIR.parent / "frontend" / "dist"
+WHITENOISE_INDEX_FILE = True  # the address / opens index.html
+WHITENOISE_IMMUTABLE_FILE_TEST = "^/assets/"  # browsers may keep these files forever
 
 # Nothing is stored, so there is no database.
 DATABASES = {}
@@ -57,6 +63,15 @@ REST_FRAMEWORK = {
     # There are no logins, so every visitor is treated the same.
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
+}
+
+# Print every problem, so it ends up in the log of the hosting service.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"django": {"handlers": []}},
+    "root": {"handlers": ["console"]},
 }
 
 # All times are worked out in UTC and turned into local time only for display.

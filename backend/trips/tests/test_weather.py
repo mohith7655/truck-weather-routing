@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 from trips.services import weather
 from trips.services.checkpoints import Checkpoint
 
-GET = "trips.services.http_client.requests.get"
+GET = "trips.services.http_client.session.get"
 TODAY = date(2026, 12, 25)
 MIDNIGHT = datetime(2026, 12, 26, tzinfo=UTC)
 

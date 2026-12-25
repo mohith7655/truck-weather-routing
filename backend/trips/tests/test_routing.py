@@ -10,7 +10,7 @@ from trips.services.geometry import miles_between, simplify
 from trips.services.http_client import ServiceUnavailable, get_json
 from trips.services.route import Trip, build_route, longest_roads
 
-GET = "trips.services.http_client.requests.get"
+GET = "trips.services.http_client.session.get"
 WEST, EAST = (35.0, -101.0), (35.0, -99.0)  # 113 miles apart
 TRIP = Trip(WEST, EAST, datetime(2030, 1, 1, 12, tzinfo=UTC), load_lb=30_000)
 

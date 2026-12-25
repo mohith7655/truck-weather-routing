@@ -6,7 +6,11 @@ import requests
 from rest_framework.exceptions import APIException
 
 TIME_LIMIT_SECONDS = 10
-HEADERS = {"User-Agent": "route-weather-demo/1.0"}
+
+# One shared session keeps its connections open, so only the first request to a service has
+# to wait for a new secure connection.
+session = requests.Session()
+session.headers["User-Agent"] = "route-weather-demo/1.0"
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +38,7 @@ def get_json(service_name, url, params):
     """Ask another web service for something and return its JSON answer."""
     not_answering = f"{service_name} is not answering right now. Please try again in a moment."
     try:
-        response = requests.get(url, params=params, headers=HEADERS, timeout=TIME_LIMIT_SECONDS)
+        response = session.get(url, params=params, timeout=TIME_LIMIT_SECONDS)
         if response.status_code == 400:
             logger.warning("%s refused the request", service_name)
             raise RequestRefused(not_answering, response.json())
