@@ -261,6 +261,7 @@ class ServiceTests(SimpleTestCase):
         self.assertEqual(params["travelMode"], "truck")
         self.assertEqual(params["departAt"], "2030-01-01T12:00:00+00:00")
         self.assertEqual(params["avoid"], "borderCrossings")
+        self.assertEqual(params["vehicleMaxSpeed"], 105)  # 65 mph
         self.assertGreater(self.get.call_args.kwargs["timeout"], 30)
 
     @override_settings(TOMTOM_API_KEY="test-key")

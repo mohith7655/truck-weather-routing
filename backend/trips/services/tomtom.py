@@ -21,6 +21,7 @@ MAX_CIRCLE_METERS = 135_000
 ALTERNATIVES = 2  # besides the best route. Each one costs TomTom extra time.
 LONG_TRIP_MILES = 800  # in a straight line
 TIME_LIMIT_SECONDS = 35  # TomTom itself gives up after about 30
+TOP_SPEED_KMH = 105  # 65 mph. Otherwise, TomTom's trucks drive almost 80 mph on some highways.
 QUESTIONS_AT_ONCE = 2  # it allows 5 a second
 NO_ROUTE = ("NO_ROUTE_FOUND", "MAP_MATCHING_FAILURE")
 
@@ -46,6 +47,7 @@ def fetch_routes(trip, via=None):
         "vehicleWidth": TRUCK["width"],
         "vehicleHeight": TRUCK["height"],
         "vehicleNumberOfAxles": TRUCK_AXLES,
+        "vehicleMaxSpeed": TOP_SPEED_KMH,
         "avoid": "borderCrossings",  # only a trip to Alaska has no other way
         "departAt": max(trip.departure, soon).isoformat(timespec="seconds"),
         "maxAlternatives": 0 if only_one else ALTERNATIVES,
