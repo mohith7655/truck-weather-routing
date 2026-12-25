@@ -18,7 +18,7 @@ PLACES_PER_QUESTION = 100
 QUESTIONS_AT_ONCE = 4
 ONE_HOUR = 60 * 60
 
-MAX_PLACES = 250  # for all checkpoints of one trip
+MAX_PLACES = 380  # for all checkpoints of one trip, which leaves enough for the heatmap
 GRID_DEGREES = 0.1  # about 7 miles
 
 
@@ -27,7 +27,8 @@ def add_weather(checkpoints):
     Give each checkpoint the forecast for the hour in which the truck arrives.
 
     Positions are rounded to a grid of 0.1 degrees, so a forecast comes from at most
-    5 miles away. A trip with very many checkpoints uses a wider grid.
+    5 miles away. Trips over about 1,400 miles with a checkpoint every 10 miles would need
+    too many forecasts, so they use a wider grid.
     """
     grid = GRID_DEGREES
     while len({_round_to(c.position, grid) for c in checkpoints}) > MAX_PLACES:

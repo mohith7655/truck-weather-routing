@@ -1,4 +1,6 @@
+import json
 from datetime import UTC, datetime
+from threading import Barrier
 from unittest.mock import Mock, patch
 
 import requests
@@ -6,6 +8,7 @@ from django.test import SimpleTestCase, override_settings
 from rest_framework.exceptions import ValidationError
 
 from trips.services import routing, tomtom, valhalla
+from trips.services.checkpoints import is_abroad
 from trips.services.geometry import miles_between, simplify
 from trips.services.http_client import ServiceUnavailable, get_json
 from trips.services.route import Trip, build_route, longest_roads
@@ -27,6 +30,10 @@ def road(*points, hours=2):
 STRAIGHT = road(WEST, EAST)
 NORTH = road(WEST, (35.5, -100), EAST)
 SOUTH = road(WEST, (34.5, -100), EAST)
+
+DETROIT, BUFFALO = (42.33, -83.05), (42.89, -78.88)
+THROUGH_CANADA = road(DETROIT, BUFFALO)
+THROUGH_OHIO = road(DETROIT, (41.6, -83.6), (41.1, -81.6), (42.0, -80.0), (42.4, -79.2), BUFFALO)
 
 
 class GeometryTests(SimpleTestCase):
@@ -63,7 +70,7 @@ class DifferentRoutesTests(SimpleTestCase):
     """The routing service is replaced by a list of ready answers."""
 
     def find(self, *answers):
-        self.service = Mock()
+        self.service = Mock(QUESTIONS_AT_ONCE=1)
         self.service.fetch_routes.side_effect = [*answers, *[[]] * 10]
         with patch.object(routing, "routing_service", return_value=self.service):
             return routing.find_routes(TRIP)
@@ -96,6 +103,27 @@ class DifferentRoutesTests(SimpleTestCase):
     def test_a_via_point_that_leads_back_to_the_same_road_is_skipped(self):
         self.assertEqual(self.find([STRAIGHT], [STRAIGHT], [NORTH]), [STRAIGHT, NORTH])
 
+    def test_both_sides_are_asked_for_at_the_same_time(self):
+        both_waiting = Barrier(2, timeout=5)  # opens only when two questions wait together
+
+        def answer(trip, via=None):
+            if via is None:
+                return [STRAIGHT]
+            both_waiting.wait()
+            return [NORTH if via[0] > 35 else SOUTH]
+
+        service = Mock(QUESTIONS_AT_ONCE=2, fetch_routes=Mock(side_effect=answer))
+        with patch.object(routing, "routing_service", return_value=service):
+            self.assertEqual(routing.find_routes(TRIP), [STRAIGHT, NORTH, SOUTH])
+        self.assertEqual(service.fetch_routes.call_count, 3)
+
+    def test_a_route_through_canada_is_dropped(self):
+        self.assertEqual(self.find([THROUGH_CANADA, THROUGH_OHIO]), [THROUGH_OHIO])
+        self.assertEqual(self.find([THROUGH_OHIO], [THROUGH_CANADA]), [THROUGH_OHIO])
+
+    def test_a_route_through_canada_is_kept_when_there_is_no_other(self):
+        self.assertEqual(self.find([THROUGH_CANADA]), [THROUGH_CANADA])
+
     def test_never_more_than_three(self):
         extra = road(WEST, (36.5, -100), EAST)
         self.assertEqual(len(self.find([STRAIGHT, NORTH, SOUTH, extra])), 3)
@@ -109,6 +137,13 @@ class DifferentRoutesTests(SimpleTestCase):
         self.assertAlmostEqual(points[0][1], -100, places=3)
         self.assertGreater(points[0][0], 35.2)
         self.assertLess(points[1][0], 34.8)
+
+    def test_via_points_in_canada_are_left_out(self):
+        trip = Trip(DETROIT, BUFFALO, TRIP.departure, load_lb=30_000)
+        points = list(routing.via_points(trip, THROUGH_OHIO))
+        self.assertFalse(any(is_abroad(point) for point in points))
+        self.assertGreaterEqual(len(points), 3)  # the side with Ohio stays
+        self.assertLess(len(points), len(routing.SIDE_STEPS))
 
     def test_tomtom_is_used_only_when_there_is_a_key(self):
         with override_settings(TOMTOM_API_KEY="test-key"):
@@ -158,10 +193,19 @@ class ServiceTests(SimpleTestCase):
         valhalla.fetch_routes(TRIP)
         self.assertEqual(self.get.call_count, 1)
 
+    def test_valhalla_is_asked_to_stay_in_the_us(self):
+        self.answers(200, {"trip": {"legs": [self.VALHALLA_LEG]}})
+        valhalla.fetch_routes(TRIP)
+        question = json.loads(self.get.call_args.kwargs["params"]["json"])
+        truck = question["costing_options"]["truck"]
+        self.assertEqual(truck["country_crossing_penalty"], 43_200)
+
     def test_valhalla_says_when_a_trip_is_too_long(self):
         self.answers(400, {"error_code": 154})
         with self.assertRaisesMessage(ValidationError, "too long"):
             valhalla.fetch_routes(TRIP)
+        # When only the detour through a via point is too long, the trip itself is fine.
+        self.assertEqual(valhalla.fetch_routes(TRIP, via=(35.5, -100)), [])
 
     def test_valhalla_no_route_is_not_an_error_but_a_bad_request_is(self):
         self.answers(400, {"error_code": 442})
@@ -216,6 +260,32 @@ class ServiceTests(SimpleTestCase):
         self.assertEqual(params["key"], "test-key")
         self.assertEqual(params["travelMode"], "truck")
         self.assertEqual(params["departAt"], "2030-01-01T12:00:00+00:00")
+        self.assertEqual(params["avoid"], "borderCrossings")
+        self.assertGreater(self.get.call_args.kwargs["timeout"], 30)
+
+    @override_settings(TOMTOM_API_KEY="test-key")
+    def test_tomtom_looks_for_alternatives_only_on_shorter_trips(self):
+        self.answers(200, self.TOMTOM_ANSWER)
+        los_angeles, new_york = (34.05, -118.24), (40.71, -74.01)
+        coast_to_coast = Trip(los_angeles, new_york, TRIP.departure, load_lb=30_000)
+        cases = [(TRIP, None, 2), (TRIP, (35.5, -100), 0), (coast_to_coast, None, 0)]
+        for trip, via, alternatives in cases:
+            with self.subTest(trip=trip, via=via):
+                tomtom.fetch_routes(trip, via)
+                params = self.get.call_args.kwargs["params"]
+                self.assertEqual(params["maxAlternatives"], alternatives)
+
+    @override_settings(TOMTOM_API_KEY="test-key")
+    @patch.object(tomtom, "sleep")
+    def test_tomtom_is_asked_again_after_too_many_questions(self, sleep):
+        busy, fine = Mock(status_code=429), Mock(status_code=200, json=lambda: self.TOMTOM_ANSWER)
+        with self.assertLogs("trips"):
+            self.get.side_effect = [busy, fine]
+            self.assertEqual(len(tomtom.fetch_routes(TRIP)), 1)
+            sleep.assert_called_once_with(1)
+            self.get.side_effect = [busy, busy]
+            with self.assertRaisesMessage(ServiceUnavailable, "is busy"):
+                tomtom.fetch_routes(TRIP)
 
     @override_settings(TOMTOM_API_KEY="test-key")
     def test_tomtom_goes_through_a_circle_around_a_via_point(self):

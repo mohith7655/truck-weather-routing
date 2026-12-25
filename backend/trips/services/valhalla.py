@@ -20,6 +20,8 @@ from .route import TRUCK, TRUCK_AXLES, build_route, longest_roads
 
 CREDIT = "Routes by Valhalla"
 SECONDS_PER_REQUEST = 1
+QUESTIONS_AT_ONCE = 1
+BORDER_PENALTY = 43_200  # the highest one there is, to keep trucks in the US
 # Valhalla's own error numbers
 TOO_LONG = 154
 NO_ROUTE = (170, 171, 442)
@@ -39,6 +41,7 @@ def fetch_routes(trip, via=None):
         locations.insert(1, {**point, "radius": 200, "search_filter": nearby})
 
     truck = {**TRUCK, "axle_count": TRUCK_AXLES, "weight": trip.truck_kg / 1000}
+    truck["country_crossing_penalty"] = BORDER_PENALTY
     question = {
         "locations": locations,
         "costing": "truck",
@@ -51,7 +54,7 @@ def fetch_routes(trip, via=None):
         answer = _ask(json.dumps(question, separators=(",", ":")))
     except RequestRefused as refusal:
         reason = refusal.answer.get("error_code")
-        if reason in NO_ROUTE:
+        if reason in NO_ROUTE or (via and reason == TOO_LONG):  # too long with this detour
             return []
         if reason == TOO_LONG:
             raise ValidationError(

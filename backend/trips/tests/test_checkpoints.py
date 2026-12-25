@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 from django.test import SimpleTestCase
 
-from trips.services.checkpoints import departure_in_utc, place_checkpoints
+from trips.services.checkpoints import departure_in_utc, is_abroad, place_checkpoints
 from trips.services.route import build_route
 
 DALLAS = (32.776, -96.797)
@@ -49,6 +49,20 @@ class PlacementTests(SimpleTestCase):
     def test_every_checkpoint_is_a_point_on_its_own_piece_of_road(self):
         for checkpoint in place_checkpoints(straight_route(45, 1), 10, NOON):
             self.assertIn(checkpoint.position, checkpoint.line)
+
+
+class BorderTests(SimpleTestCase):
+    def test_canada_and_mexico_are_abroad(self):
+        toronto, tijuana = (43.7, -79.4), (32.5, -117.0)
+        self.assertTrue(is_abroad(toronto))
+        self.assertTrue(is_abroad(tijuana))
+
+    def test_the_us_and_the_sea_are_not(self):
+        detroit, el_paso, knox_indiana = (42.33, -83.05), (31.76, -106.49), (41.3, -86.6)
+        juneau_alaska, atlantic = (58.3, -134.4), (38.0, -70.0)
+        for place in (detroit, el_paso, knox_indiana, juneau_alaska, atlantic):
+            with self.subTest(place=place):
+                self.assertFalse(is_abroad(place))
 
 
 class EtaTests(SimpleTestCase):

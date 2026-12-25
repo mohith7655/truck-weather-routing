@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 from django.core.cache import cache
 from django.test import SimpleTestCase
 
-from trips.services import weather
+from trips.services import heatmap, weather
 from trips.services.checkpoints import Checkpoint
 from trips.services.http_client import ServiceUnavailable
 
@@ -156,6 +156,9 @@ class ForecastTests(SimpleTestCase):
         weather.add_weather(checkpoints)
         self.assertIsNotNone(checkpoints[0].weather)
         self.assertIsNone(checkpoints[1].weather)
+
+    def test_one_trip_stays_below_the_limit_for_a_minute(self):
+        self.assertLess(weather.MAX_PLACES + heatmap.MAX_POINTS, 600)
 
     def test_a_very_long_trip_uses_a_wider_grid(self):
         weather.add_weather([self.checkpoint(20 + n / 20, 1) for n in range(800)])

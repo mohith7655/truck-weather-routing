@@ -5,7 +5,7 @@ import logging
 import requests
 from rest_framework.exceptions import APIException
 
-TIME_LIMIT_SECONDS = 10
+TIME_LIMIT_SECONDS = 10  # most services answer much faster
 
 # One shared session keeps its connections open, so only the first request to a service has
 # to wait for a new secure connection.
@@ -34,17 +34,21 @@ class RequestRefused(ServiceUnavailable):
         self.answer = answer
 
 
-def get_json(service_name, url, params):
+class TooManyRequests(ServiceUnavailable):
+    """The service's limit is reached. A later request will work again."""
+
+
+def get_json(service_name, url, params, time_limit=TIME_LIMIT_SECONDS):
     """Ask another web service for something and return its JSON answer."""
     not_answering = f"{service_name} is not answering right now. Please try again in a moment."
     try:
-        response = session.get(url, params=params, timeout=TIME_LIMIT_SECONDS)
+        response = session.get(url, params=params, timeout=time_limit)
         if response.status_code == 400:
             logger.warning("%s refused the request", service_name)
             raise RequestRefused(not_answering, response.json())
         if response.status_code == 429:
             logger.warning("%s: too many requests", service_name)
-            raise ServiceUnavailable(f"{service_name} is busy. Please try again in a minute.")
+            raise TooManyRequests(f"{service_name} is busy. Please try again in a minute.")
         response.raise_for_status()
         return response.json()
     except requests.RequestException as error:

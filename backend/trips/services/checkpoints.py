@@ -11,6 +11,13 @@ from tzfpy import get_tz
 from .geometry import simplify
 from .risk import RiskLevel
 
+# Every US time zone that starts with America, such as America/Denver
+US_TIME_ZONES = {
+    *("New_York", "Detroit", "Indiana", "Kentucky", "Chicago", "Menominee", "North_Dakota"),
+    *("Denver", "Boise", "Phoenix", "Los_Angeles"),
+    *("Anchorage", "Juneau", "Sitka", "Metlakatla", "Yakutat", "Nome", "Adak"),
+}
+
 
 @dataclass
 class Checkpoint:
@@ -28,6 +35,13 @@ def time_zone_at(position):
     """The time zone of a place, such as America/Denver."""
     lat, lon = position
     return ZoneInfo(get_tz(lon, lat))  # this library wants the longitude first
+
+
+def is_abroad(position):
+    """True in Canada and Mexico, because they have time zones of their own."""
+    lat, lon = position
+    names = get_tz(lon, lat).split("/")  # such as America, Indiana and Knox. The sea has Etc.
+    return names[0] == "America" and US_TIME_ZONES.isdisjoint(names)
 
 
 def departure_in_utc(origin, local_time):

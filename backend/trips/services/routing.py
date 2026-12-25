@@ -6,12 +6,15 @@ is only one. Copies are dropped. If that leaves fewer than three, the app asks f
 through points beside the middle of the trip.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+from itertools import batched, chain
 from math import ceil, cos, floor, radians
 
 from django.conf import settings
 from rest_framework.exceptions import ValidationError
 
 from . import tomtom, valhalla
+from .checkpoints import is_abroad
 
 WANTED_ROUTES = 3
 SAME_ROAD = 0.8  # routes that share this much of their road count as the same route
@@ -31,17 +34,23 @@ def routing_service():
 def find_routes(trip):
     """Return up to three different routes, starting with the service's favorite."""
     service = routing_service()
+    found = service.fetch_routes(trip)
     routes = []
-    for route in service.fetch_routes(trip):
+    # A truck needs permits for Canada and Mexico. Only a trip to Alaska has no other way.
+    for route in [route for route in found if not goes_abroad(route)] or found:
         if is_different(route, routes):
             routes.append(route)
     if not routes:
-        raise ValidationError({"detail": "No truck route was found between these places."})
+        text = "No truck route was found. The roads there may not allow a truck that is 72 ft long."
+        raise ValidationError({"detail": text})
 
-    for via in via_points(trip, routes[0]):
+    # Ask for two points at the same time, if the service allows that.
+    for points in batched(via_points(trip, routes[0]), service.QUESTIONS_AT_ONCE):
         if len(routes) >= WANTED_ROUTES:
             break
-        for route in service.fetch_routes(trip, via):
+        with ThreadPoolExecutor() as pool:
+            answers = list(pool.map(lambda via: service.fetch_routes(trip, via), points))
+        for route in chain.from_iterable(answers):
             if is_sensible(route, routes[0]) and is_different(route, routes):
                 routes.append(route)
     return routes[:WANTED_ROUTES]
@@ -54,7 +63,9 @@ def via_points(trip, fastest):
     north = trip.destination[0] - trip.origin[0]
     east = (trip.destination[1] - trip.origin[1]) * squeeze
     for step in SIDE_STEPS:
-        yield lat + east * step, lon - north * step / squeeze
+        point = lat + east * step, lon - north * step / squeeze
+        if not is_abroad(point):
+            yield point
 
 
 def is_different(route, others):
@@ -72,9 +83,14 @@ def is_different(route, others):
     return True
 
 
+def goes_abroad(route):
+    """True when a route goes through Canada or Mexico. Looks at one point every 10 miles."""
+    return any(is_abroad(route.at_mile(mile)[0]) for mile in range(0, int(route.miles[-1]), 10))
+
+
 def is_sensible(route, fastest):
-    """False for a very slow route, or one that drives up a road and back down it."""
-    if route.seconds[-1] > fastest.seconds[-1] * MAX_DETOUR:
+    """False for a route that is very slow, goes abroad, or drives back down the same road."""
+    if route.seconds[-1] > fastest.seconds[-1] * MAX_DETOUR or goes_abroad(route):
         return False
     first_visit = {}
     steps = repeats = 0

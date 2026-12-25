@@ -95,6 +95,6 @@ def _notices(scores):
         notices.append({"kind": "no_travel", "text": text})
     if len(scores) < WANTED_ROUTES:
         found = "Only one truck route was" if len(scores) == 1 else "Only two truck routes were"
-        text = f"{found} found. Every other option uses mostly the same road."
+        text = f"{found} found. Other options were too similar, far slower or outside the US."
         notices.append({"kind": "fewer_routes", "text": text})
     return notices
