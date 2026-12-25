@@ -113,7 +113,11 @@ def _read(hourly):
     return {
         "start": datetime.fromisoformat(hourly["time"][0]).replace(tzinfo=UTC),
         "wind_mph": hourly["wind_speed_10m"],
-        "gust_mph": hourly["wind_gusts_10m"],
+        # The service sometimes lists gusts below the steady wind, which can't be true.
+        "gust_mph": [
+            None if None in (wind, gust) else max(wind, gust)
+            for wind, gust in zip(hourly["wind_speed_10m"], hourly["wind_gusts_10m"], strict=True)
+        ],
         # "rain" leaves out short local showers, so both are added together.
         "rain_in_hr": [
             None if None in (rain, showers) else round(rain + showers, 3)

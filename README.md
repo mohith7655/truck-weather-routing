@@ -167,7 +167,7 @@ The assessment leaves these open. This is what the app does:
 
 | Question | Choice |
 |---|---|
-| Steady wind or gusts? | Steady wind sets the risk. Gusts are shown next to it. |
+| Steady wind or gusts? | Steady wind sets the risk. Gusts are shown next to it. The forecast sometimes lists gusts below the steady wind, and then the page shows the steady wind for both. |
 | Breaks and rest? | Arrival times assume driving without a stop. The page says that US rules require 10 hours off after 11 hours of driving. |
 | Where does the slider start? | Hour 0 is the departure. |
 | What is "average risk"? | The average over all miles, with Low as 0 and No Travel as 4. |
@@ -214,6 +214,7 @@ These real trips were also checked, with the forecasts of December 25, 2026:
 | Short: Dallas to Fort Worth | All routes have the same risk, so 35 minutes beats 40 |
 | Long: Seattle to Salt Lake City, 933 miles | Same risk again, so it beats a route of 1,009 miles |
 | Snow: Sacramento to Reno | Up to 2.78 in/hr on the mountain pass. The route with the fewest dangerous miles wins |
+| Rain: Norfolk to Nags Head | Over 1.00 in/hr on both direct roads, which is No Travel. The app recommends the longer way around |
 | Storm: Boston to Provincetown | Wind of up to 57.6 mph. Both routes have No Travel miles, so the page warns not to drive |
 | Far ahead: Dallas to Denver on January 9 | 362 of 887 miles have no forecast yet, so nothing is recommended |
 | Too long: Los Angeles to New York without a TomTom key | A clear message instead of a route |

@@ -87,6 +87,16 @@ class ForecastTests(SimpleTestCase):
         forecast = self.ask([(40.0, -100.0)])[(40.0, -100.0)]
         self.assertEqual(forecast["rain_in_hr"][0], 0.3)
 
+    def test_gusts_are_never_shown_below_the_steady_wind(self):
+        one_day = {"start_date": "2026-12-26", "end_date": "2026-12-26"}
+        answer = answer_for({"latitude": "40.0", **one_day})
+        answer["hourly"]["wind_gusts_10m"] = [5] * 24
+        self.get.side_effect = None
+        self.get.return_value = Mock(status_code=200, json=lambda: answer)
+        forecast = self.ask([(40.0, -100.0)])[(40.0, -100.0)]
+        self.assertEqual(forecast["wind_mph"][:8], [0, 1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(forecast["gust_mph"][:8], [5, 5, 5, 5, 5, 5, 6, 7])
+
     def test_places_go_out_in_groups_of_100(self):
         places = [(30 + n / 10, -100.0) for n in range(250)]
         self.assertEqual(set(self.ask(places)), set(places))
