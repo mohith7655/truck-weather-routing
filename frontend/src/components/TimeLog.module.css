@@ -147,12 +147,14 @@
   width: calc(100% + var(--thumb));
   height: 100%;
   margin: 0;
+  appearance: none; /* without this, Safari picks its own size for the handle */
   opacity: 0;
   cursor: ew-resize;
   touch-action: pan-y;
 }
 
 .chart input::-webkit-slider-thumb {
+  appearance: none;
   width: var(--thumb);
   height: var(--thumb);
 }

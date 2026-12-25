@@ -1,6 +1,6 @@
 """The API endpoints: functions that receive a web request and return JSON."""
 
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
 
 from .serializers import HeatmapSerializer, TripSerializer
@@ -12,6 +12,7 @@ MIN_SEARCH_LENGTH = 3
 
 
 @api_view(["GET"])
+@throttle_classes([])  # no limit here, because a hosting service asks this all day
 def health(request):
     """Tell a hosting service that Django is running."""
     return Response({"status": "ok"})

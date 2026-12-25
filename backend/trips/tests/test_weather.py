@@ -6,6 +6,7 @@ from django.test import SimpleTestCase
 
 from trips.services import weather
 from trips.services.checkpoints import Checkpoint
+from trips.services.http_client import ServiceUnavailable
 
 GET = "trips.services.http_client.session.get"
 TODAY = date(2026, 12, 25)
@@ -96,6 +97,22 @@ class ForecastTests(SimpleTestCase):
         self.ask([(40.0, -100.0), (41.0, -100.0)])
         self.ask([(41.0, -100.0), (42.0, -100.0)])
         self.assertEqual([q["latitude"] for q in self.questions], ["40.0,41.0", "42.0"])
+
+    def test_a_refused_question_does_not_lose_the_other_answers(self):
+        def refuse_the_small_group(url, params, **options):
+            if len(params["latitude"].split(",")) < 100:
+                return Mock(status_code=429)
+            return self.answer(url, params)
+
+        places = [(30 + n / 10, -100.0) for n in range(150)]
+        self.get.side_effect = refuse_the_small_group
+        with self.assertRaises(ServiceUnavailable), self.assertLogs("trips"):
+            self.ask(places)
+        self.get.side_effect = self.answer
+        self.assertEqual(len(self.ask(places)), 150)
+
+        sizes = [len(question["latitude"].split(",")) for question in self.questions]
+        self.assertEqual(sizes, [100, 50])
 
     def test_the_last_arrival_is_included_when_it_needs_the_next_day(self):
         # 11:30 PM is in the hour marked midnight, which belongs to the next day.

@@ -19,4 +19,4 @@ RUN python -m whitenoise.compress /app/frontend/dist
 
 # One process with several threads, because the weather cache and the limit of one route
 # request a second only exist inside one process.
-CMD ["sh", "-c", "waitress-serve --port=${PORT:-8000} --threads=8 config.wsgi:application"]
+CMD ["sh", "-c", "exec waitress-serve --port=${PORT:-8000} --threads=8 config.wsgi:application"]

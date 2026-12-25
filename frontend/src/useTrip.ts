@@ -9,6 +9,8 @@ export interface Plan {
   weatherError: string
 }
 
+const MINUTE_MS = 60 * 1000
+
 /** Plans a trip in two steps: first the routes, then the weather for the heatmap. */
 export function useTrip() {
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -24,14 +26,22 @@ export function useTrip() {
     setPlan(null)
     try {
       const trip = await planTrip(request, signal)
-      setPlan({ request, trip, weather: null, weatherError: '' })
+      const show = (weather: CorridorWeather | null, weatherError = '') => {
+        if (!signal.aborted) setPlan({ request, trip, weather, weatherError })
+      }
       setLoading(false)
-      // The routes are on the screen already. A problem from here on only hides the heatmap.
-      const loaded = await loadCorridorWeather(trip, signal).then(
-        (weather) => ({ weather }),
-        (problem: Error) => ({ weatherError: problem.message }),
-      )
-      if (!signal.aborted) setPlan({ request, trip, weather: null, weatherError: '', ...loaded })
+      // The routes are on the screen now. A problem from here on only delays the heatmap. The
+      // free weather service has a limit for each minute, so a second try a bit later helps.
+      for (let triesLeft = 2; !signal.aborted; triesLeft--) {
+        show(null)
+        try {
+          return show(await loadCorridorWeather(trip, signal))
+        } catch {
+          if (triesLeft === 0) return show(null, 'The heatmap could not be loaded.')
+          show(null, 'The heatmap could not be loaded yet. The page tries again in a minute.')
+          await new Promise((resolve) => setTimeout(resolve, MINUTE_MS))
+        }
+      }
     } catch (problem) {
       if (signal.aborted) return
       setError((problem as Error).message)

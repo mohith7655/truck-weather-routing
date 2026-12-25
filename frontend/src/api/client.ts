@@ -1,6 +1,7 @@
 // Every call to the Django backend goes through this file.
 
 const UNREACHABLE = 'Could not reach the server. Please try again in a moment.'
+const TOO_MANY = 'That was a lot of requests in a short time. Please try again in a minute.'
 
 export interface Place {
   label: string
@@ -91,6 +92,7 @@ async function ask<T>(path: string, options: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, options).catch(() => {
     throw new Error(UNREACHABLE)
   })
+  if (response.status === 429) throw new Error(TOO_MANY)
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
     throw new Error(firstMessage(problem) ?? UNREACHABLE)

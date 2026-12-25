@@ -56,15 +56,20 @@ def get_forecasts(places, start, end):
     remembered = cache.get_many(keys.values())
     forecasts = {place: remembered[key] for place, key in keys.items() if key in remembered}
 
+    def ask(group):
+        new = _ask(group, first_day, last_day)
+        # Remember each answer right away, so it isn't lost when another question fails.
+        cache.set_many({keys[place]: forecast for place, forecast in new.items()}, ONE_HOUR)
+        return new
+
     missing = [place for place in places if place not in forecasts]
-    questions = [
+    groups = [
         missing[i : i + PLACES_PER_QUESTION] for i in range(0, len(missing), PLACES_PER_QUESTION)
     ]
     with ThreadPoolExecutor(QUESTIONS_AT_ONCE) as pool:
-        answers = pool.map(lambda group: _ask(group, first_day, last_day), questions)
-        new = {place: forecast for answer in answers for place, forecast in answer.items()}
-    cache.set_many({keys[place]: forecast for place, forecast in new.items()}, ONE_HOUR)
-    return forecasts | new
+        for new in pool.map(ask, groups):
+            forecasts |= new
+    return forecasts
 
 
 def last_forecast_day():

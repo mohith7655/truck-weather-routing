@@ -63,6 +63,10 @@ REST_FRAMEWORK = {
     # There are no logins, so every visitor is treated the same.
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
+    # Each address may ask 120 times a minute, so nobody can use up the free services behind
+    # this app. On a hosting service, all visitors can share one address and so this limit.
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {"anon": "120/min"},
 }
 
 # Print every problem, so it ends up in the log of the hosting service.
