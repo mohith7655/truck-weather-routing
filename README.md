@@ -2,7 +2,14 @@
 
 Helps a truck driver choose the safest of three routes, based on the weather, the load weight and the travel time.
 
-**Status:** you can search for US places, and the risk rules are in place. Routes and weather come next.
+![The page with a trip from Sacramento to Reno. The map shows three routes colored by risk, a weather heatmap around them and a 48-hour slider.](docs/screenshot.jpg)
+
+- It finds up to three truck routes that are really different from each other.
+- It checks the forecast every 10, 25 or 50 miles, for the hour in which the truck gets there.
+- It gives every checkpoint a risk level, ranks the routes and says why one is better.
+- It draws the weather along the trip as a heatmap, with a slider for the 48 hours after departure.
+
+**Built with** Django and Django REST Framework, React, TypeScript and MapLibre GL.
 
 ## Run it on your computer
 
@@ -28,21 +35,97 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173 and type a city. If you see suggestions, both parts are working.
+Then open http://localhost:5173 and compare the routes of a trip.
 
-## How the place search works
+**3. TomTom key (optional)**
 
-React sends the typed text to Django (`/api/places/?q=dall`). Django asks [Photon](https://photon.komoot.io), a free search service built on OpenStreetMap data, and sends back up to six US places with their positions.
+The app works without any key. It then uses a free routing server run by volunteers, which refuses trips over about 930 miles in a straight line. For longer trips, make a free key at https://my.tomtom.com and put it in `backend/.env` after `TOMTOM_API_KEY=`. Then restart Django.
 
-- The search starts after three letters and a short pause in typing.
-- Names look for cities first. Text with a number, such as a ZIP code or an address, searches everything.
-- Django remembers each search for up to a day, because Photon is a shared public server that asks for fair use.
-- Some states have several towns with the same name, such as three Oakwoods in Ohio, so each suggestion shows its county.
-- Photon doesn't know short forms such as "NYC". Type "New York" instead.
+**Tests**
 
-The code is in `backend/trips/services/places.py` and `frontend/src/components/PlaceInput.tsx`.
+```
+cd backend
+.venv\Scripts\python manage.py test
+```
 
-## How risk is worked out
+## How it works
+
+```mermaid
+flowchart LR
+    page["React page"] -- "places, trip, heatmap" --> django["Django API"]
+    django -- "place names" --> photon["Photon"]
+    django -- "truck routes" --> routing["TomTom or Valhalla"]
+    django -- "hourly forecasts" --> weather["Open-Meteo"]
+    page -- "map background" --> tiles["OpenFreeMap"]
+```
+
+When the driver presses **Compare routes**, this happens:
+
+1. React sends the trip to Django as one request, `POST /api/trip/`.
+2. Django asks the routing service for truck routes and keeps up to three that are different.
+3. It places checkpoints along each road and works out when the truck reaches each one.
+4. It asks for the forecasts of all checkpoints together, and picks the hour of arrival for each.
+5. It gives each checkpoint a risk level, adds up the miles at each level and ranks the routes.
+6. React shows the routes. Only then does it send `POST /api/heatmap/`, which returns all 49 hours of weather around the routes at once. From here on, the slider only redraws the picture.
+
+### Where things are
+
+| Folder or file | What it does |
+|---|---|
+| `backend/config/` | Django's settings and web addresses |
+| `backend/trips/views.py` | The four API endpoints |
+| `backend/trips/serializers.py` | Checks what the page sends |
+| `backend/trips/services/` | The logic, with no web code in it |
+| &nbsp;&nbsp;`trip.py` | Runs the steps above in order. **Start reading here.** |
+| &nbsp;&nbsp;`routing.py`, `tomtom.py`, `valhalla.py` | Three different truck routes |
+| &nbsp;&nbsp;`checkpoints.py` | Checkpoints, arrival times and time zones |
+| &nbsp;&nbsp;`weather.py` | Forecasts, asked for in groups and remembered |
+| &nbsp;&nbsp;`risk.py` | The risk and load rules |
+| &nbsp;&nbsp;`ranking.py` | Compares the routes and writes the reasons |
+| &nbsp;&nbsp;`heatmap.py` | The weather grid around the routes |
+| `backend/trips/tests/` | The tests |
+| `frontend/src/App.tsx` | The page and everything it has to remember |
+| `frontend/src/heatmap.ts` | Turns the weather grid into a picture for any moment |
+| `frontend/src/components/` | The form, map, slider, route cards and checkpoint table |
+
+### The API
+
+| Request | Answer |
+|---|---|
+| `GET /api/places/?q=dallas` | Up to six US places |
+| `POST /api/trip/` | The ranked routes with their checkpoints, weather, risk and reasons |
+| `POST /api/heatmap/` | Wind, rain and snow at each grid point for 49 hours |
+| `GET /api/health/` | `{"status": "ok"}`, for the hosting service |
+
+A trip request looks like this. The departure is the local time at the origin.
+
+```json
+{
+  "origin": {"lat": 32.776, "lon": -96.797},
+  "destination": {"lat": 39.739, "lon": -104.985},
+  "departure": "2026-12-28T08:00",
+  "load_lb": 42000,
+  "interval_miles": 25
+}
+```
+
+## How a route is chosen
+
+### Three different routes
+
+The routing service suggests a few routes, but some can be near copies. Two routes count as the same when they share 80% or more of their road, and the copy is dropped. If fewer than three are left, the app asks for routes through points beside the middle of the trip. A route is skipped when it takes more than 2.5 times as long as the fastest one, or when it drives up a road and back down it.
+
+Some places simply have fewer than three good truck roads. The page then says so instead of showing a copy.
+
+### Checkpoints, arrival times and weather
+
+- There is a checkpoint at the start, after every interval and at the end. All of them lie on the road itself.
+- Each checkpoint speaks for the road halfway to its neighbors, so together they cover every mile once.
+- Arrival times are added up in UTC and shown in the local time of each checkpoint. This stays correct across time zones and when the clocks change.
+- A truck that arrives at 2:20 PM gets the forecast for the hour from 2 to 3 PM.
+- If part of the trip is after the last forecast day, those checkpoints say "No forecast" and no route is recommended.
+
+### Risk levels
 
 | Level | Wind (mph) | Rain (in/hr) | Snow (in/hr) |
 |---|---|---|---|
@@ -57,13 +140,96 @@ A checkpoint takes the worst of the three. The load rules can then raise it, but
 - Wind of 45 to under 55 mph with more than 30,000 lb is No Travel.
 - Wind of 35 to under 45 mph with more than 40,000 lb is Severe.
 
-The ranges in the assessment share their edges, so this app never rounds, and a value on a shared edge takes the riskier level. For example, 34.7 mph is Moderate, and exactly 0.25 in/hr of rain is High.
+The ranges in the assessment share their edges. This app never rounds, and a value on a shared edge takes the riskier level. So 34.7 mph is Moderate, and exactly 0.25 in/hr of rain is High.
 
-The rules are in `backend/trips/services/risk.py`.
+### Ranking
+
+The routes are compared by these numbers, in this order. The next one only counts when the ones before are equal.
+
+1. Fewest No Travel miles
+2. Fewest Severe miles
+3. Fewest High miles
+4. Lowest average risk, from 0 (Low) to 4 (No Travel), where longer stretches count more
+5. Shortest travel time
+
+The first rule is an addition, because the assessment doesn't say how to rank a route with No Travel miles. If every route has some, the page warns not to drive the trip, and the best one is called "Least risky" instead of "Recommended".
+
+## The heatmap
+
+- The weather comes from a grid around the routes. The app picks the finest grid that needs at most 210 points.
+- The browser works out the weather between the grid points and between the hours, so both the picture and the slider are smooth. It never goes above or below the forecasts around it.
+- Moving the slider sends no requests, and one step takes only a few milliseconds.
+- Heavy loads color strong wind darker, just like the load rules.
+
+## Assumptions
+
+The assessment leaves these open. This is what the app does:
+
+| Question | Choice |
+|---|---|
+| Steady wind or gusts? | Steady wind sets the risk. Gusts are shown next to it. |
+| Breaks and rest? | Arrival times assume driving without a stop. The page says that US rules require 10 hours off after 11 hours of driving. |
+| Where does the slider start? | Hour 0 is the departure. |
+| What is "average risk"? | The average over all miles, with Low as 0 and No Travel as 4. |
+| Which truck? | A common US semi: 72 ft long, 13.5 ft high, 5 axles and 35,000 lb when empty. Routes are planned for the truck and its load together, up to the usual US limit of 80,000 lb. |
+| Which area? | The US only. |
+
+The order in the assessment has one side effect. Travel time comes last, so a long detour can win when it has the same Severe and High miles, because its extra calm miles lower the average.
+
+## Limits
+
+| Job | Service | Key | Free limit |
+|---|---|---|---|
+| Truck routes | [TomTom](https://docs.tomtom.com/routing-api/documentation/tomtom-maps/calculate-route) | Free key | 20,000 requests a month |
+| Truck routes without a key | [Valhalla](https://valhalla.openstreetmap.de) by FOSSGIS | None | 1 request a second, trips up to 1,500 km |
+| Weather | [Open-Meteo](https://open-meteo.com) | None | 600 places a minute, 5,000 an hour, 10,000 a day |
+| Place search | [Photon](https://photon.komoot.io) | None | Fair use |
+| Map background | [OpenFreeMap](https://openfreemap.org) | None | None |
+
+How the app stays inside them:
+
+- Places close together share a forecast, and up to 100 of them go into one request.
+- Forecasts are remembered for an hour and place searches for a day.
+- Valhalla gets at most one request a second. This is why some trips take a few seconds.
+- Each address may send 120 requests a minute to this app.
+
+What else to know:
+
+- A new long trip needs 200 to 460 forecast places, so a few of them within a minute can reach the weather limit. The page then says so. If only the heatmap is missing, the page loads it again by itself a minute later.
+- TomTom's terms don't allow storing its routes, so they are never remembered.
+- The TomTom part is tested with a sample answer based on its documentation, but not yet with a real key.
+- The heatmap blends nearby forecasts, so close to the edge of a level it can show the next level up or down. The checkpoints are exact.
+- Everything is remembered in the memory of one server process. More processes would need a shared cache, such as Redis.
+- The page has no automated tests of its own. It was checked in Chrome and Edge, at desktop and phone sizes.
+- This is a demo. It doesn't know about road closures, chain rules or weather warnings.
 
 ## Tests
 
-```
-cd backend
-.venv\Scripts\python manage.py test
-```
+The tests cover every risk threshold just below its edge and exactly on it, every load rule, arrival times across time zones and clock changes, and every step of the ranking. None of them uses the internet.
+
+These real trips were also checked, with the forecasts of December 25, 2026:
+
+| Trip | Result |
+|---|---|
+| Short: Dallas to Fort Worth | All routes have the same risk, so 35 minutes beats 40 |
+| Long: Seattle to Salt Lake City, 933 miles | Same risk again, so it beats a route of 1,009 miles |
+| Snow: Sacramento to Reno | Up to 2.78 in/hr on the mountain pass. The route with the fewest dangerous miles wins |
+| Storm: Boston to Provincetown | Wind of up to 57.6 mph. Both routes have No Travel miles, so the page warns not to drive |
+| Far ahead: Dallas to Denver on January 9 | 362 of 887 miles have no forecast yet, so nothing is recommended |
+| Too long: Los Angeles to New York without a TomTom key | A clear message instead of a route |
+
+## Put it online
+
+The `Dockerfile` builds one container that serves both the page and the API, so it runs on any host that accepts one. Set these variables there:
+
+| Variable | Value |
+|---|---|
+| `DJANGO_SECRET_KEY` | Any long random text |
+| `DJANGO_ALLOWED_HOSTS` | The address of the site, without `https://` |
+| `TOMTOM_API_KEY` | Your TomTom key |
+
+A public site should use TomTom. The volunteers behind the free server ask public sites to show a contact address.
+
+## AI tools used
+
+This project was built with [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6). I gave it the assessment and my own requirements, and approved its plan and the assumptions above. It then wrote the code, the tests and this README, and ran the checks.
