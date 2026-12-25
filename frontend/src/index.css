@@ -1,0 +1,34 @@
+:root {
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  color: #12262b;
+  background: #f5f7f7;
+}
+
+body {
+  margin: 0;
+}
+
+.page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 4rem 1.25rem;
+}
+
+.connection::before {
+  content: '';
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: #8a999d;
+}
+
+.connection-connected::before {
+  background: #1d8a4e;
+}
+
+.connection-failed::before {
+  background: #c62f2f;
+}

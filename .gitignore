@@ -1,0 +1,23 @@
+# Secrets: API keys live in .env files and must never reach git
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node and the built frontend
+node_modules/
+dist/
+*.local
+*.tsbuildinfo
+
+# Editors, tools and system files
+.claude/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
