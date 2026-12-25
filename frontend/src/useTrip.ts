@@ -36,8 +36,9 @@ export function useTrip() {
         show(null)
         try {
           return show(await loadCorridorWeather(trip, signal))
-        } catch {
-          if (triesLeft === 0) return show(null, 'The heatmap could not be loaded.')
+        } catch (problem) {
+          const reason = (problem as Error).message
+          if (triesLeft === 0) return show(null, `The heatmap could not be loaded. ${reason}`)
           show(null, 'The heatmap could not be loaded yet. The page tries again in a minute.')
           await new Promise((resolve) => setTimeout(resolve, MINUTE_MS))
         }

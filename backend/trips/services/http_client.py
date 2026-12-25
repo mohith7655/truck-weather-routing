@@ -48,7 +48,8 @@ def get_json(service_name, url, params, time_limit=TIME_LIMIT_SECONDS):
             raise RequestRefused(not_answering, response.json())
         if response.status_code == 429:
             logger.warning("%s: too many requests", service_name)
-            raise TooManyRequests(f"{service_name} is busy. Please try again in a minute.")
+            when = _when_to_try_again(response.text)
+            raise TooManyRequests(f"{service_name} has reached its limit. Please try again {when}.")
         response.raise_for_status()
         return response.json()
     except requests.RequestException as error:
@@ -56,3 +57,12 @@ def get_json(service_name, url, params, time_limit=TIME_LIMIT_SECONDS):
         # so only the kind of error is written to the log.
         logger.warning("%s failed: %s", service_name, type(error).__name__)
         raise ServiceUnavailable(not_answering) from error
+
+
+def _when_to_try_again(answer):
+    """The weather service says which of its limits is reached. The other services don't."""
+    if "Daily" in answer:
+        return "tomorrow"
+    if "Hourly" in answer:
+        return "in an hour"
+    return "in a minute"

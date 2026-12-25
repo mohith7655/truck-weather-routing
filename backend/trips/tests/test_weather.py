@@ -111,7 +111,7 @@ class ForecastTests(SimpleTestCase):
     def test_a_refused_question_does_not_lose_the_other_answers(self):
         def refuse_the_small_group(url, params, **options):
             if len(params["latitude"].split(",")) < 100:
-                return Mock(status_code=429)
+                return Mock(status_code=429, text="")
             return self.answer(url, params)
 
         places = [(30 + n / 10, -100.0) for n in range(150)]

@@ -279,13 +279,14 @@ class ServiceTests(SimpleTestCase):
     @override_settings(TOMTOM_API_KEY="test-key")
     @patch.object(tomtom, "sleep")
     def test_tomtom_is_asked_again_after_too_many_questions(self, sleep):
-        busy, fine = Mock(status_code=429), Mock(status_code=200, json=lambda: self.TOMTOM_ANSWER)
+        busy = Mock(status_code=429, text="")
+        fine = Mock(status_code=200, json=lambda: self.TOMTOM_ANSWER)
         with self.assertLogs("trips"):
             self.get.side_effect = [busy, fine]
             self.assertEqual(len(tomtom.fetch_routes(TRIP)), 1)
             sleep.assert_called_once_with(1)
             self.get.side_effect = [busy, busy]
-            with self.assertRaisesMessage(ServiceUnavailable, "is busy"):
+            with self.assertRaisesMessage(ServiceUnavailable, "has reached its limit"):
                 tomtom.fetch_routes(TRIP)
 
     @override_settings(TOMTOM_API_KEY="test-key")
@@ -310,7 +311,16 @@ class ServiceTests(SimpleTestCase):
                 get_json("Route planning", "https://x.test/", {"key": "secret-key"})
         self.assertNotIn("secret-key", "".join(log.output))
 
-    def test_too_many_requests_has_its_own_message(self):
-        self.answers(429, {})
-        with self.assertRaisesMessage(ServiceUnavailable, "is busy"):
-            get_json("The weather service", "https://x.test/", {})
+    def test_a_reached_limit_says_when_to_try_again(self):
+        cases = {
+            "Daily API request limit exceeded. Please try again tomorrow.": "tomorrow",
+            "Hourly API request limit exceeded. Please try again in the next hour.": "in an hour",
+            "Minutely API request limit exceeded. Please try again in one minute.": "in a minute",
+            "": "in a minute",
+        }
+        for reason, when in cases.items():
+            self.get.return_value = Mock(status_code=429, text=reason)
+            message = f"The weather service has reached its limit. Please try again {when}."
+            with self.subTest(reason=reason), self.assertLogs("trips"):
+                with self.assertRaisesMessage(ServiceUnavailable, message):
+                    get_json("The weather service", "https://x.test/", {})
