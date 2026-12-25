@@ -4,7 +4,7 @@ import { Map as MapView, Marker, NavigationControl, Popup, setWorkerUrl } from '
 import type { CanvasSource, GeoJSONSource, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { HOUR_MS, LETTERS } from '../format'
+import { duration, HOUR_MS, LETTERS, oneDecimal } from '../format'
 import { createHeatmap, type Cause } from '../heatmap'
 import { addLayers, checkpointData, labelSpot, roadData, tripBounds } from '../mapLayers'
 import { bestTitle } from '../risk'
@@ -68,7 +68,10 @@ export default function RouteMap(props: RouteMapProps) {
     map.getSource<GeoJSONSource>('checkpoints')!.setData(checkpointData(trip))
     if (!trip) return
     map.resize() // the time log has just appeared below the map, which makes the map smaller
-    map.fitBounds(tripBounds(trip), { padding: 56, duration: 800 })
+    // Leave room for the labels, which are wider on a big map, and for the credits at the bottom.
+    const side = map.getContainer().clientWidth < 640 ? 56 : 92
+    const padding = { top: 64, bottom: 100, left: side, right: side }
+    map.fitBounds(tripBounds(trip), { padding, duration: 800 })
   }, [map, trip])
 
   // Icons and times for the selected route, small dots for the others
@@ -78,7 +81,7 @@ export default function RouteMap(props: RouteMapProps) {
     map?.setFilter('other-checkpoints', ['!=', ['get', 'route'], selected])
   }, [map, selected])
 
-  // The letters A, B and C
+  // A label on each route, with its letter, driving time and distance
   useEffect(() => {
     if (!map || !trip) return
     const labels = trip.routes.map((route, index) => {
@@ -86,13 +89,17 @@ export default function RouteMap(props: RouteMapProps) {
       button.type = 'button'
       button.className = styles.label
       button.dataset.selected = String(index === selected)
-      const title = document.createElement('span')
-      title.textContent = route.recommended ? ` ${bestTitle(route)}` : ''
-      button.append(LETTERS[index], title)
+      const title = route.recommended ? ` ${bestTitle(route)}` : ''
+      // innerHTML is safe here, because these are only the app's own words and numbers.
+      button.innerHTML =
+        `${LETTERS[index]}<span>${title}</span>` +
+        `<small> ${duration(route.minutes)}<span>, ${oneDecimal(route.miles)} mi</span></small>`
       button.ariaLabel = `Show route ${button.textContent}`
       button.onclick = () => onSelect(index)
-      return new Marker({ element: button, anchor: 'bottom', offset: [0, -10] })
-        .setLngLat(labelSpot(trip, index))
+      const { spot, above } = labelSpot(trip, index)
+      const anchor = above ? 'bottom' : 'top'
+      return new Marker({ element: button, anchor, offset: [0, above ? -10 : 10] })
+        .setLngLat([spot.lon, spot.lat])
         .addTo(map)
     })
     return () => labels.forEach((label) => label.remove())

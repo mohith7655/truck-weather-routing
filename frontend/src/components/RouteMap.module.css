@@ -11,7 +11,7 @@
 }
 
 .canvas :global(.maplibregl-popup) {
-  z-index: 3; /* above the letters and the truck */
+  z-index: 3; /* above the labels and the truck */
 }
 
 .canvas :global(.maplibregl-popup-content) {
@@ -55,9 +55,21 @@
   border-color: #fff;
 }
 
+.label small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* A small map has little room, so only the selected route shows its time there. */
 @media (width < 40rem) {
-  .label span {
-    display: none; /* on a small map, the letter alone leaves more of the road in view */
+  .label small {
+    display: inline;
+  }
+
+  .label span,
+  .label[data-selected='false'] small {
+    display: none;
   }
 }
 

@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection } from 'geojson'
 import type { ExpressionSpecification, LineLayerSpecification, Map as MapView } from 'maplibre-gl'
-import type { Trip } from './api/client'
+import type { Checkpoint, Trip } from './api/client'
 import { clockTime } from './format'
 import { NO_FORECAST, RISK_LEVELS, riskLevel } from './risk'
 
@@ -134,18 +134,22 @@ export function tripBounds(trip: Trip): [number, number, number, number] {
   return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)]
 }
 
-/** The checkpoint furthest from the other routes, where a label for this route is clearest. */
-export function labelSpot(trip: Trip, route: number): [number, number] {
+/**
+ * Where the label of a route is clearest: at the checkpoint furthest from the other routes,
+ * and above or below it, on the side that faces away from the nearest one.
+ */
+export function labelSpot(trip: Trip, route: number) {
   const { checkpoints } = trip.routes[route]
   const others = trip.routes.filter((_, i) => i !== route).flatMap((other) => other.checkpoints)
-  let best = checkpoints[Math.floor(checkpoints.length / 2)]
-  let widest = 0
+  let best = { spot: checkpoints[Math.floor(checkpoints.length / 2)], above: true, gap: 0 }
   for (const spot of others.length ? checkpoints : []) {
-    const gaps = others.map(({ lon, lat }) => Math.hypot(lon - spot.lon, lat - spot.lat))
-    const gap = Math.min(...gaps)
-    if (gap > widest) [best, widest] = [spot, gap]
+    // Squared distances are enough to compare, and much faster on long trips.
+    const squared = ({ lon, lat }: Checkpoint) => (lon - spot.lon) ** 2 + (lat - spot.lat) ** 2
+    const nearest = others.reduce((a, b) => (squared(b) < squared(a) ? b : a))
+    const gap = squared(nearest)
+    if (gap > best.gap) best = { spot, above: spot.lat >= nearest.lat, gap }
   }
-  return [best.lon, best.lat]
+  return best
 }
 
 function collection(features: Feature[]): FeatureCollection {
