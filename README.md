@@ -2,6 +2,8 @@
 
 Helps a truck driver choose the safest of three routes, based on the weather, the load weight and the travel time.
 
+**Try it online:** https://safest-truck-route.netlify.app
+
 ![The page with a trip from Sacramento to Reno. The map shows three routes with their time and distance, colored by risk. Around them is a weather heatmap, and below it a 48-hour slider.](docs/screenshot.jpg)
 
 - It finds up to three truck routes that are really different from each other.
@@ -96,6 +98,7 @@ When the driver presses **Compare routes**, this happens:
 | `frontend/src/heatmap.ts` | Turns the weather grid into a picture for any moment |
 | `frontend/src/mapLayers.ts`, `labels.ts` | The roads and checkpoints on the map, and a clear place for each route's label |
 | `frontend/src/components/` | The form, map, slider, route cards and checkpoint table |
+| `netlify.toml`, `Dockerfile` | How the page and Django go online |
 
 ### The API
 
@@ -241,20 +244,31 @@ These real trips were also checked, with TomTom's routes and the forecasts of De
 | Rain: Norfolk to Nags Head | Up to 0.96 in/hr, and Severe on all three routes. The direct road has the fewest Severe miles and wins |
 | Storm: Boston to Provincetown with 42,000 lb | Wind of up to 50 mph. All three routes have No Travel miles, so the page warns not to drive |
 | The same storm with 20,000 lb | The load rules no longer apply, and the direct road is recommended |
-| Far ahead: Dallas to Denver on the evening of January 9 | The forecast ends before the truck arrives, so nothing is recommended |
+| Far ahead: Dallas to Denver, leaving on the last evening of the forecast | The forecast ends before the truck arrives, so nothing is recommended |
 | Near the border: Detroit to Buffalo | The shortest way goes through Canada. The app stays in the US and says that it found only two routes |
 | No truck road: Eureka to San Francisco | The page says that the roads there may not allow a 72 ft truck |
 | Too long: Los Angeles to New York without a TomTom key | A clear message instead of a route |
 
 ## Put it online
 
-The `Dockerfile` builds one container that serves both the page and the API, so it runs on any host that accepts one. Set these variables there:
+The online version uses two services, because Netlify can't run Python:
 
-| Variable | Value |
+- **Netlify** builds the page and sends it to the browser. It passes every request to `/api` on to Django, as `netlify.toml` says. So the browser only talks to one address.
+- **Railway** builds the `Dockerfile` and runs Django.
+
+To do the same with your own copy:
+
+1. Make a Railway project from the repository, give it a public address and set the variables below.
+2. Put that address into `netlify.toml`.
+3. Deploy the repository on Netlify. It reads its settings from `netlify.toml`.
+
+| Variable on Railway | Value |
 |---|---|
 | `DJANGO_SECRET_KEY` | Any long random text |
-| `DJANGO_ALLOWED_HOSTS` | The address of the site, without `https://` |
+| `DJANGO_ALLOWED_HOSTS` | Railway's address, without `https://` |
 | `TOMTOM_API_KEY` | Your TomTom key |
+
+The container also serves the page. So any single host that accepts a `Dockerfile` can run the whole app too.
 
 A public site should use TomTom. The volunteers behind the free server ask public sites to show a contact address.
 

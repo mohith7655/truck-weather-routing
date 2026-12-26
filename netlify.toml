@@ -1,0 +1,24 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Netlify builds the React page and hosts it.
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Netlify can't run Python, so Django runs on Railway. The page sends every request to its
+# own address, and Netlify passes /api on to Django. On your own PC, Vite does the same.
+[[redirects]]
+  from = "/api/*"
+  to = "https://truck-weather-routing-production-8d4c8f4b.up.railway.app/api/:splat"
+  status = 200
+
+# The build gives each of these files a new name when it changes, so browsers may keep them.
+[[headers]]
+  for = "/assets/*"
+
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
