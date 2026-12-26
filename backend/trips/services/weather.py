@@ -1,12 +1,13 @@
 """
 Hourly forecasts from Open-Meteo, a free weather service that needs no key.
 
-It counts every place as one request and allows 600 a minute. So places close together
-share a forecast, up to 100 places go into one question, and answers are kept for an hour.
+It counts every place as one request and allows 600 a minute. So up to 100 places go into
+one question, and answers are kept for an hour.
 """
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from math import floor
 
 from django.core.cache import cache
 
@@ -19,20 +20,18 @@ QUESTIONS_AT_ONCE = 4
 ONE_HOUR = 60 * 60
 
 MAX_PLACES = 380  # for all checkpoints of one trip, which leaves enough for the heatmap
-GRID_DEGREES = 0.1  # about 7 miles
 
 
 def add_weather(checkpoints):
     """
-    Give each checkpoint the forecast for the hour in which the truck arrives.
+    Give each checkpoint the forecast for its own place and arrival time.
 
-    Positions are rounded to a grid of 0.1 degrees, so a forecast comes from at most
-    5 miles away. Trips over about 1,400 miles with a checkpoint every 10 miles would need
-    too many forecasts, so they use a wider grid.
+    Trips over about 1,250 miles with a checkpoint every 10 miles would need too many
+    forecasts. On those, checkpoints close together share one.
     """
-    grid = GRID_DEGREES
+    grid = 0.01  # degrees, which is less than a mile
     while len({_round_to(c.position, grid) for c in checkpoints}) > MAX_PLACES:
-        grid += GRID_DEGREES
+        grid += 0.05  # about 3 miles
     places = {_round_to(c.position, grid) for c in checkpoints}
     etas = [c.eta.astimezone(UTC) for c in checkpoints]
     forecasts = get_forecasts(places, min(etas), max(etas))
@@ -79,18 +78,29 @@ def last_forecast_day():
 
 def weather_at(forecast, moment):
     """
-    The weather in the hour that contains a moment, or None when there is no forecast.
+    The weather at a moment, or None when there is no forecast.
 
-    Open-Meteo marks each hour's rain, snow and gusts with the end of that hour. A truck
-    that arrives at 2:20 PM is in the hour from 2 to 3 PM, so it gets the row marked 3 PM.
+    Open-Meteo gives the steady wind at every full hour, so the nearest one counts. Rain,
+    snow and gusts are for a whole hour and marked with its end. A truck that arrives at
+    2:20 PM gets the wind at 2 PM, and the rain from 2 to 3 PM, which is marked 3 PM.
     """
     if forecast is None:
         return None
-    hour = (moment - forecast["start"]) // timedelta(hours=1) + 1
-    if not 0 <= hour < len(forecast["wind_mph"]):
+    hours = (moment - forecast["start"]) / timedelta(hours=1)
+    nearest, end = floor(hours + 0.5), floor(hours) + 1
+    if nearest < 0 or end >= len(forecast["wind_mph"]):
         return None
-    weather = {name: values[hour] for name, values in forecast.items() if name != "start"}
-    return None if None in weather.values() else weather
+    weather = {
+        "wind_mph": forecast["wind_mph"][nearest],
+        "gust_mph": forecast["gust_mph"][end],
+        "rain_in_hr": forecast["rain_in_hr"][end],
+        "snow_in_hr": forecast["snow_in_hr"][end],
+    }
+    if None in weather.values():
+        return None
+    # The service sometimes lists gusts below the steady wind, which can't be true.
+    weather["gust_mph"] = max(weather["gust_mph"], weather["wind_mph"])
+    return weather
 
 
 def _ask(places, first_day, last_day):
@@ -114,11 +124,7 @@ def _read(hourly):
     return {
         "start": datetime.fromisoformat(hourly["time"][0]).replace(tzinfo=UTC),
         "wind_mph": hourly["wind_speed_10m"],
-        # The service sometimes lists gusts below the steady wind, which can't be true.
-        "gust_mph": [
-            None if None in (wind, gust) else max(wind, gust)
-            for wind, gust in zip(hourly["wind_speed_10m"], hourly["wind_gusts_10m"], strict=True)
-        ],
+        "gust_mph": hourly["wind_gusts_10m"],
         # "rain" leaves out short local showers, so both are added together.
         "rain_in_hr": [
             None if None in (rain, showers) else round(rain + showers, 3)
@@ -129,4 +135,4 @@ def _read(hourly):
 
 
 def _round_to(position, grid):
-    return tuple(round(round(degrees / grid) * grid, 1) for degrees in position)
+    return tuple(round(round(degrees / grid) * grid, 2) for degrees in position)

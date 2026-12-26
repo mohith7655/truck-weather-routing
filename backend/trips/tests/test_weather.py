@@ -38,27 +38,34 @@ class HourTests(SimpleTestCase):
         names = ("wind_mph", "gust_mph", "rain_in_hr", "snow_in_hr")
         self.forecast = {"start": MIDNIGHT, **{name: list(rows) for name in names}}
 
-    def row(self, hour, minute=0):
-        moment = MIDNIGHT + timedelta(hours=hour, minutes=minute)
-        found = weather.weather_at(self.forecast, moment)
-        return found and found["wind_mph"]
+    def at(self, hour, minute=0):
+        return weather.weather_at(self.forecast, MIDNIGHT + timedelta(hours=hour, minutes=minute))
 
-    def test_an_arrival_gets_the_hour_it_falls_in(self):
+    def test_rain_snow_and_gusts_come_from_the_hour_the_truck_is_in(self):
         # 2 to 3 PM is marked 3 PM, which is row 15
-        for minute in (0, 20, 59):
+        for minute, row in ((0, 15), (20, 15), (59, 15), (60, 16)):
+            for name in ("rain_in_hr", "snow_in_hr", "gust_mph"):
+                with self.subTest(minute=minute, name=name):
+                    self.assertEqual(self.at(14, minute)[name], row)
+
+    def test_the_wind_comes_from_the_nearest_full_hour(self):
+        for minute, row in ((0, 14), (29, 14), (30, 15), (60, 15), (90, 16)):
             with self.subTest(minute=minute):
-                self.assertEqual(self.row(14, minute), 15)
-        self.assertEqual(self.row(15), 16)
+                self.assertEqual(self.at(14, minute)["wind_mph"], row)
+
+    def test_gusts_are_never_shown_below_the_steady_wind(self):
+        self.forecast["gust_mph"][15] = 5
+        self.assertEqual(self.at(14)["gust_mph"], 14)
 
     def test_outside_the_forecast_there_is_no_weather(self):
-        self.assertEqual(self.row(22, 59), 23)
-        self.assertIsNone(self.row(23))
-        self.assertIsNone(self.row(-2))
+        self.assertEqual(self.at(22, 59)["rain_in_hr"], 23)
+        self.assertIsNone(self.at(23))
+        self.assertIsNone(self.at(-2))
         self.assertIsNone(weather.weather_at(None, MIDNIGHT))
 
     def test_a_missing_value_is_never_treated_as_calm_weather(self):
         self.forecast["snow_in_hr"][15] = None
-        self.assertIsNone(self.row(14))
+        self.assertIsNone(self.at(14))
 
 
 @patch("trips.services.weather.last_forecast_day", lambda: TODAY + timedelta(days=15))
@@ -86,16 +93,6 @@ class ForecastTests(SimpleTestCase):
     def test_showers_count_as_rain(self):
         forecast = self.ask([(40.0, -100.0)])[(40.0, -100.0)]
         self.assertEqual(forecast["rain_in_hr"][0], 0.3)
-
-    def test_gusts_are_never_shown_below_the_steady_wind(self):
-        one_day = {"start_date": "2026-12-26", "end_date": "2026-12-26"}
-        answer = answer_for({"latitude": "40.0", **one_day})
-        answer["hourly"]["wind_gusts_10m"] = [5] * 24
-        self.get.side_effect = None
-        self.get.return_value = Mock(status_code=200, json=lambda: answer)
-        forecast = self.ask([(40.0, -100.0)])[(40.0, -100.0)]
-        self.assertEqual(forecast["wind_mph"][:8], [0, 1, 2, 3, 4, 5, 6, 7])
-        self.assertEqual(forecast["gust_mph"][:8], [5, 5, 5, 5, 5, 5, 6, 7])
 
     def test_places_go_out_in_groups_of_100(self):
         places = [(30 + n / 10, -100.0) for n in range(250)]
@@ -144,12 +141,18 @@ class ForecastTests(SimpleTestCase):
     def test_each_checkpoint_gets_the_weather_at_its_own_eta(self):
         checkpoints = [self.checkpoint(40, 2.5), self.checkpoint(41, 9)]
         weather.add_weather(checkpoints)
-        self.assertEqual([c.weather["wind_mph"] for c in checkpoints], [3, 10])
-        self.assertEqual(checkpoints[0].weather["gust_mph"], 13)
+        self.assertEqual([c.weather["wind_mph"] for c in checkpoints], [3, 9])
+        self.assertEqual([c.weather["gust_mph"] for c in checkpoints], [13, 20])
 
-    def test_checkpoints_close_together_share_a_forecast(self):
-        weather.add_weather([self.checkpoint(40.01, 1), self.checkpoint(40.04, 1)])
-        self.assertEqual(self.questions[0]["latitude"], "40.0")
+    def places_asked_for(self, *lats):
+        weather.add_weather([self.checkpoint(lat, 1) for lat in lats])
+        return [lat for question in self.questions for lat in question["latitude"].split(",")]
+
+    def test_each_checkpoint_gets_the_forecast_for_its_own_spot(self):
+        self.assertEqual(set(self.places_asked_for(40.014, 40.046)), {"40.01", "40.05"})
+
+    def test_routes_on_the_same_road_share_its_forecasts(self):
+        self.assertEqual(self.places_asked_for(40.014, 40.014), ["40.01"])
 
     def test_checkpoints_past_the_forecast_have_no_weather(self):
         checkpoints = [self.checkpoint(40, 0), self.checkpoint(41, 24 * 20)]
@@ -160,8 +163,10 @@ class ForecastTests(SimpleTestCase):
     def test_one_trip_stays_below_the_limit_for_a_minute(self):
         self.assertLess(weather.MAX_PLACES + heatmap.MAX_POINTS, 600)
 
-    def test_a_very_long_trip_uses_a_wider_grid(self):
-        weather.add_weather([self.checkpoint(20 + n / 20, 1) for n in range(800)])
-        asked = sum(len(question["latitude"].split(",")) for question in self.questions)
-        self.assertLessEqual(asked, weather.MAX_PLACES)
-        self.assertGreater(asked, weather.MAX_PLACES / 2)
+    def test_only_a_very_long_trip_shares_forecasts(self):
+        most = weather.MAX_PLACES
+        self.assertEqual(len(self.places_asked_for(*(20 + n / 20 for n in range(most)))), most)
+        self.questions.clear()
+        asked = len(self.places_asked_for(*(20 + n / 20 for n in range(800))))
+        self.assertLessEqual(asked, most)
+        self.assertGreater(asked, most / 2)
