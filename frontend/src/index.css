@@ -139,7 +139,8 @@ header .notice {
   background: var(--ink);
 }
 
-@media (width < 60rem) {
+/* On a narrow or very low screen, everything stands below each other. */
+@media (width < 60rem), (height < 30rem) {
   .app {
     grid-template: 'form' auto 'map' auto 'results' auto / minmax(0, 1fr);
   }

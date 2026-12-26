@@ -6,7 +6,8 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { duration, HOUR_MS, LETTERS, oneDecimal } from '../format'
 import { createHeatmap, type Cause } from '../heatmap'
-import { addLayers, checkpointData, labelSpot, roadData, tripBounds } from '../mapLayers'
+import { placeLabels } from '../labels'
+import { addLayers, checkpointData, labelData, roadData, tripCamera } from '../mapLayers'
 import { bestTitle } from '../risk'
 import { truckAt } from '../truck'
 import type { Plan } from '../useTrip'
@@ -68,10 +69,7 @@ export default function RouteMap(props: RouteMapProps) {
     map.getSource<GeoJSONSource>('checkpoints')!.setData(checkpointData(trip))
     if (!trip) return
     map.resize() // the time log has just appeared below the map, which makes the map smaller
-    // Leave room for the labels, which are wider on a big map, and for the credits at the bottom.
-    const side = map.getContainer().clientWidth < 640 ? 56 : 92
-    const padding = { top: 64, bottom: 100, left: side, right: side }
-    map.fitBounds(tripBounds(trip), { padding, duration: 800 })
+    map.flyTo({ ...tripCamera(map, trip), duration: 800 })
   }, [map, trip])
 
   // Icons and times for the selected route, small dots for the others
@@ -82,28 +80,31 @@ export default function RouteMap(props: RouteMapProps) {
   }, [map, selected])
 
   // A label on each route, with its letter, driving time and distance
+  const labels = useRef<HTMLElement[]>([])
   useEffect(() => {
     if (!map || !trip) return
-    const labels = trip.routes.map((route, index) => {
+    const places = placeLabels(map, trip)
+    map.getSource<GeoJSONSource>('labels')!.setData(labelData(places))
+    const markers = trip.routes.map((route, index) => {
       const button = document.createElement('button')
       button.type = 'button'
       button.className = styles.label
-      button.dataset.selected = String(index === selected)
       const title = route.recommended ? ` ${bestTitle(route)}` : ''
       // innerHTML is safe here, because these are only the app's own words and numbers.
       button.innerHTML =
         `${LETTERS[index]}<span>${title}</span>` +
-        `<small> ${duration(route.minutes)}<span>, ${oneDecimal(route.miles)} mi</span></small>`
+        `<small> ${duration(route.minutes)}</small><small> ${oneDecimal(route.miles)} mi</small>`
       button.ariaLabel = `Show route ${button.textContent}`
       button.onclick = () => onSelect(index)
-      const { spot, above } = labelSpot(trip, index)
-      const anchor = above ? 'bottom' : 'top'
-      return new Marker({ element: button, anchor, offset: [0, above ? -10 : 10] })
-        .setLngLat([spot.lon, spot.lat])
-        .addTo(map)
+      const { position, anchor, offset } = places[index]
+      return new Marker({ element: button, anchor, offset }).setLngLat(position).addTo(map)
     })
-    return () => labels.forEach((label) => label.remove())
-  }, [map, trip, selected, onSelect])
+    labels.current = markers.map((marker) => marker.getElement())
+    return () => markers.forEach((marker) => marker.remove())
+  }, [map, trip, onSelect])
+  useEffect(() => {
+    labels.current.forEach((label, index) => (label.dataset.selected = String(index === selected)))
+  }, [map, trip, selected])
 
   // The truck, at the place it reaches after this many hours
   useEffect(() => {

@@ -1,7 +1,9 @@
 import type { Feature, FeatureCollection } from 'geojson'
+import { LngLat } from 'maplibre-gl'
 import type { ExpressionSpecification, LineLayerSpecification, Map as MapView } from 'maplibre-gl'
-import type { Checkpoint, Trip } from './api/client'
+import type { Trip } from './api/client'
 import { clockTime } from './format'
+import type { placeLabels } from './labels'
 import { NO_FORECAST, RISK_LEVELS, riskLevel } from './risk'
 
 const INK = '#12262b'
@@ -16,6 +18,9 @@ export function addLayers(map: MapView) {
   map.addImage('dot', drawIcon(RISK_LEVELS[0].shape, '#fff'), { pixelRatio: 2 })
   map.addSource('roads', { type: 'geojson', data: collection([]) })
   map.addSource('checkpoints', { type: 'geojson', data: collection([]) })
+  map.addSource('labels', { type: 'geojson', data: collection([]) })
+  const [width, height] = labelSize()
+  map.addImage('label', { width, height, data: new Uint8Array(4 * width * height) }) // see-through
 
   // Roads go under the names of the cities. The recommended route is drawn wider, and last.
   const firstName = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id
@@ -45,9 +50,10 @@ export function addLayers(map: MapView) {
     firstName,
   )
 
-  // MapLibre never lets these three overlap. The last layer gets its place first: the icons
-  // of the selected route, then their times, then the dots of the other routes. What has no
-  // room appears when the user zooms in.
+  // MapLibre never lets these icons and texts overlap. The last layer gets its place first:
+  // the icons of the selected route, then an invisible box behind the label of each route,
+  // then the times, then the dots of the other routes. What has no room appears when the user
+  // zooms in.
   map.addLayer({
     id: 'other-checkpoints',
     type: 'symbol',
@@ -73,6 +79,18 @@ export function addLayers(map: MapView) {
       'text-padding': 5,
     },
     paint: { 'text-color': INK, 'text-halo-color': '#fff', 'text-halo-width': 2 },
+  })
+  map.addLayer({
+    id: 'labels',
+    type: 'symbol',
+    source: 'labels',
+    layout: {
+      'icon-image': 'label',
+      'icon-anchor': ['get', 'anchor'],
+      'icon-offset': ['array', 'number', 2, ['get', 'offset']],
+      'icon-padding': 0,
+      'icon-allow-overlap': true,
+    },
   })
   map.addLayer({
     id: 'checkpoints',
@@ -126,30 +144,40 @@ function goesEastWest(line: [number, number][]) {
   return Math.abs(endLon - startLon) > 2 * Math.abs(endLat - startLat)
 }
 
-/** The corners of the box that all routes fit in. */
-export function tripBounds(trip: Trip): [number, number, number, number] {
+/** Where the labels of the routes stand. RouteMap draws the labels themselves. */
+export function labelData(places: ReturnType<typeof placeLabels>) {
+  return collection(
+    places.map(({ position, anchor, offset }) => ({
+      type: 'Feature',
+      properties: { anchor, offset },
+      geometry: { type: 'Point', coordinates: position },
+    })),
+  )
+}
+
+/** Whether the screen is as narrow as a phone. RouteMap.module.css uses the same width. */
+const isPhone = () => window.innerWidth < 640
+
+/** The width and height of the biggest label in pixels. On a phone, the labels are short. */
+export const labelSize = () => (isPhone() ? [112, 34] : [136, 66])
+
+/** Where the map has to be to show a whole trip, with some room around it. */
+export function tripCamera(map: MapView, trip: Trip) {
   const points = trip.routes.flatMap((route) => route.checkpoints.flatMap(({ line }) => line))
   const lons = points.map(([lon]) => lon)
   const lats = points.map(([, lat]) => lat)
-  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)]
-}
-
-/**
- * Where the label of a route is clearest: at the checkpoint furthest from the other routes,
- * and above or below it, on the side that faces away from the nearest one.
- */
-export function labelSpot(trip: Trip, route: number) {
-  const { checkpoints } = trip.routes[route]
-  const others = trip.routes.filter((_, i) => i !== route).flatMap((other) => other.checkpoints)
-  let best = { spot: checkpoints[Math.floor(checkpoints.length / 2)], above: true, gap: 0 }
-  for (const spot of others.length ? checkpoints : []) {
-    // Squared distances are enough to compare, and much faster on long trips.
-    const squared = ({ lon, lat }: Checkpoint) => (lon - spot.lon) ** 2 + (lat - spot.lat) ** 2
-    const nearest = others.reduce((a, b) => (squared(b) < squared(a) ? b : a))
-    const gap = squared(nearest)
-    if (gap > best.gap) best = { spot, above: spot.lat >= nearest.lat, gap }
-  }
-  return best
+  const corners: [number, number, number, number] = [
+    Math.min(...lons),
+    Math.min(...lats),
+    Math.max(...lons),
+    Math.max(...lats),
+  ]
+  // On a phone, the credits take two lines at the bottom.
+  const padding = { top: 56, right: 56, bottom: isPhone() ? 80 : 56, left: 56 }
+  // In a tiny window there is no such place, so the map stays where it is.
+  const { center = map.getCenter(), zoom = map.getZoom() } =
+    map.cameraForBounds(corners, { padding }) ?? {}
+  return { center: LngLat.convert(center), zoom }
 }
 
 function collection(features: Feature[]): FeatureCollection {

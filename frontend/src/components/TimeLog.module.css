@@ -12,7 +12,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1.5rem;
+  gap: 0.5rem 1.25rem;
 }
 
 .clock {
@@ -196,8 +196,10 @@
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1.125rem;
-  min-height: 2.625rem; /* room for the second line, so the map doesn't jump */
+  gap: 0.25rem 0.75rem;
+  /* Room for its biggest version, so the map keeps its size when the driver picks rain. */
+  min-width: min(30.25rem, 100%);
+  min-height: 2.875rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -210,6 +212,7 @@
 }
 
 .bottom p {
+  flex-basis: 28.25rem; /* as wide as the usual message, for the same reason */
   color: var(--ink-soft);
 }
 
@@ -230,7 +233,6 @@
   }
 
   .legend {
-    gap: 0.25rem 0.875rem;
     font-size: 0.9375rem;
   }
 }

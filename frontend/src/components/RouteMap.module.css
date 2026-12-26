@@ -10,6 +10,10 @@
   font: inherit;
 }
 
+.canvas :global(.maplibregl-ctrl-attrib) {
+  font-size: 0.8125rem;
+}
+
 .canvas :global(.maplibregl-popup) {
   z-index: 3; /* above the labels and the truck */
 }
@@ -68,6 +72,7 @@
   }
 
   .label span,
+  .label small + small,
   .label[data-selected='false'] small {
     display: none;
   }
