@@ -81,10 +81,10 @@ def _notices(scores):
     """Things the driver must know about the whole trip. The page styles each kind."""
     notices = []
     if any(score.miles_without_forecast for score in scores):
-        last_day = last_forecast_day()
+        last_day = last_forecast_day()  # the service often covers only a part of this day
         text = (
-            "Part of this trip has no weather forecast yet, so no route is recommended. "
-            f"The forecast currently ends on {last_day:%B} {last_day.day}."
+            "This trip has no complete weather forecast yet, so no route is recommended. "
+            f"The forecast currently ends during {last_day:%B} {last_day.day}."
         )
         notices.append({"kind": "no_forecast", "text": text})
     elif all(score.miles[RiskLevel.NO_TRAVEL] for score in scores):

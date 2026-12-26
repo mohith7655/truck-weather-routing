@@ -115,7 +115,9 @@ class TripTests(EndpointTests):
         departure = f"{self.last_day}T12:00"
         answer = self.ask(departure=departure).json()
         self.assertEqual(answer["notices"][0]["kind"], "no_forecast")
-        self.assertIn("no weather forecast yet", answer["notices"][0]["text"])
+        self.assertIn("no complete weather forecast yet", answer["notices"][0]["text"])
+        ends = f"ends during {self.last_day:%B} {self.last_day.day}."
+        self.assertIn(ends, answer["notices"][0]["text"])
         for found in answer["routes"]:
             self.assertFalse(found["recommended"])
             self.assertGreater(found["miles_by_risk"]["low"], 0)
